@@ -4,7 +4,6 @@
 -- Columns follow the CSV header order (BigQuery loads CSV columns by position).
 -- row_index: the unnamed row-number column (0, 1, 2...) that pandas added to
 --            some files. Not real data; the staging views don't use it.
--- users: to be added once the cleaned users.csv is ready.
 -- =====================================================================
 
 -- food.csv (has the blank first column)
