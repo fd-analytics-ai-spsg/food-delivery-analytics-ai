@@ -88,3 +88,15 @@ CREATE TABLE fd_raw.order_items (
   quantity       STRING,
   line_amount    STRING
 );
+
+-- users.csv (the cleaned file: no blank first column, no name, email or password)
+CREATE TABLE fd_raw.users (
+  user_id                     STRING,
+  age                         STRING,
+  gender                      STRING,
+  marital_status              STRING,
+  occupation                  STRING,
+  monthly_income              STRING,
+  educational_qualifications  STRING,
+  family_size                 STRING
+);
