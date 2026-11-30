@@ -35,7 +35,7 @@
 | user_id | `user_id` | INT64 | |
 | r_id | `restaurant_id` | INT64 | |
 | restaurant_city | `area` | STRING | Text before the last comma; NULL if there's no comma (**Decision 2**) |
-| restaurant_city | `city` | STRING | Text after the last comma: `Ameerpet,Hyderabad` → Hyderabad |
+| restaurant_city | `city` | STRING | Text after the last comma: `Ameerpet,Hyderabad` → Hyderabad. A trailing "-number" is removed: `Noida-1` → Noida |
 | cuisine | `cuisines` | STRING | Full list as given: `Sweets,Desserts` (**Decision 3**) |
 | cuisine | `main_cuisine` | STRING | First item in the list: Sweets |
 | items_count | `items_count` | INT64 | Number of item lines |
@@ -46,7 +46,7 @@
 | gst | `gst` | NUMERIC | ₹ |
 | sales_amount | `sales_amount` | NUMERIC | ₹, what the customer pays |
 | currency | `currency` | STRING | `UPPER(TRIM(...))`; expected to be INR |
-| payment_method | `payment_method` | STRING | Seen so far: UPI, Card, COD, Wallet |
+| payment_method | `payment_method` | STRING | UPI, Card, Wallet, COD, NetBanking (checked on all orders, Nov 30) |
 | order_status | `order_status` | STRING | `LOWER(TRIM(...))`: delivered, cancelled, refunded |
 | (new) | `is_delivered` | BOOL | `order_status = 'delivered'`. Makes GMV and delivery queries simpler. |
 | customer_rating | `customer_rating` | FLOAT64 | `4.0` → 4.0; empty for many orders |
@@ -77,7 +77,7 @@ Also remove exact duplicate rows.
 | review_date | `review_date` | DATE | |
 | (new) | `rating_label` | STRING | 1–2 negative, 3 neutral, 4–5 positive (used by the NLP model) |
 
-Some reviews have no text. Keep them here, because they still have a rating. Gemini tagging, embeddings and the NLP model filter them out with `review_text IS NOT NULL`.
+Every review has text (checked on all 300,000 reviews on Nov 30; 294 distinct texts). The `review_text IS NOT NULL` filters in Gemini tagging, embeddings and the NLP model stay as a safety net.
 
 ### stg_users (from `fd_raw.users`, after Gouri's cleaning)
 | Raw column | Cleaned name | Type | Rule |
@@ -155,7 +155,7 @@ Count the dropped rows in the failed-conversion check, so we know how many there
 | # | Question | Decision |
 |---|---|---|
 | 1 | Rename `order_timestamp`, and choose its type | `order_datetime`, DATETIME, India time |
-| 2 | Split the restaurant city | `area` + `city`, with `city` used for the dashboard filter |
+| 2 | Split the restaurant city | `area` + `city`, with `city` used for the dashboard filter; `Noida-1` → Noida |
 | 3 | Cuisine | Keep the full list (`cuisines`) and add `main_cuisine` for filters |
 | 4 | Rename the review `comment` | `review_text` (Phil's tagging script must use the same name) |
 | 5 | Drop unused restaurant columns | Drop `lic_no`, `link`, `menu` |
