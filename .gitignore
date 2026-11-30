@@ -29,3 +29,6 @@ __pycache__/
 target/
 dbt_packages/
 logs/
+
+# dbt connection settings: each person keeps their own in ~/.dbt/
+profiles.yml
