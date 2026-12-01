@@ -63,7 +63,7 @@ Also remove exact duplicate rows.
 | f_id | `food_id` | STRING | e.g. `fd538029` |
 | price | `price` | NUMERIC | ₹ per unit |
 | quantity | `quantity` | INT64 | |
-| line_amount | `line_amount` | NUMERIC | `price × quantity` |
+| line_amount | `line_amount` | NUMERIC | `price × quantity`, but 1–3 rupees higher in 0.2% of rows because the unit price is rounded. Use it for money: every order's subtotal equals the sum of its line amounts |
 
 ### stg_reviews (from `fd_raw.reviews`)
 | Raw column | Cleaned name | Type | Rule |
@@ -79,6 +79,8 @@ Also remove exact duplicate rows.
 
 Every review has text (checked on all 300,000 reviews on Nov 30; 294 distinct texts). The `review_text IS NOT NULL` filters in Gemini tagging, embeddings and the NLP model stay as a safety net.
 
+A review's own `user_id` and `restaurant_id` don't match its order (the data was generated separately), and 57% of review dates are before the order date. Link reviews to orders by `order_id`, and take the restaurant and customer from the order (checked on the full files, Dec 1).
+
 ### stg_users (from `fd_raw.users`, after Gouri's cleaning)
 | Raw column | Cleaned name | Type | Rule |
 |---|---|---|---|
@@ -86,7 +88,7 @@ Every review has text (checked on all 300,000 reviews on Nov 30; 294 distinct te
 | age | `age` | INT64 | |
 | gender | `gender` | STRING | Trimmed |
 | marital_status | `marital_status` | STRING | Trimmed |
-| occupation | `occupation` | STRING | Trimmed |
+| occupation | `occupation` | STRING | Trimmed; the source's "Self Employeed" is corrected to "Self Employed" |
 | monthly_income | `monthly_income` | STRING | Income bands stay as text; check the values while profiling |
 | educational_qualifications | `education` | STRING | Shorter name |
 | family_size | `family_size` | INT64 | |
@@ -100,7 +102,7 @@ There is no signup date, so "orders before signup" can't be tested.
 | name | `restaurant_name` | STRING | Trimmed |
 | city | `area`, `city` | STRING | Same split as in stg_orders |
 | rating | `rating` | FLOAT64 | `--` → empty |
-| rating_count | `rating_count` | INT64 | The number at the start: `50+ ratings` → 50, `Too Few Ratings` → empty |
+| rating_count | `rating_count` | INT64 | The number at the start, with K = 1,000: `50+ ratings` → 50, `1K+ ratings` → 1000, `Too Few Ratings` → empty |
 | cost | `cost_for_two` | NUMERIC | `₹ 200` → 200 |
 | cuisine | `cuisines`, `main_cuisine` | STRING | Same rule as in stg_orders |
 | address | `address` | STRING | Trimmed |
@@ -110,7 +112,7 @@ There is no signup date, so "orders before signup" can't be tested.
 | Raw column | Cleaned name | Type | Rule |
 |---|---|---|---|
 | f_id | `food_id` | STRING | e.g. `fd0` |
-| item | `food_name` | STRING | Trimmed |
+| item | `food_name` | STRING | Trimmed; double spaces inside are made single (10,452 names had them) |
 | veg_or_non_veg | `is_veg` | BOOL | TRUE when the value is `Veg`; check the distinct values first (**Decision 6**) |
 | row_index | (dropped) | | |
 
@@ -124,7 +126,7 @@ There is no signup date, so "orders before signup" can't be tested.
 | price | `price` | NUMERIC | `40.0` → 40 |
 | menu_id, row_index | (dropped) | | `menu_id` isn't unique and order items don't use it |
 
-Keep **one row per restaurant + food**: the raw menu has duplicates, for example restaurant 158203 + `fd0` appears twice. If the prices differ, take the lowest and count how often that happens.
+Keep **one row per restaurant + food**: the raw menu has duplicates, for example restaurant 158203 + `fd0` appears twice. If the prices differ, take the lowest (3,437 dishes have more than one price). 1,272 raw rows have no usable price (1,193 say things like "₹300 FOR TWO" and 79 are 0) and are dropped, which leaves 1,060,214 dishes.
 
 ### Messy rows in the 4 real files
 
@@ -148,7 +150,7 @@ Count the dropped rows in the failed-conversion check, so we know how many there
 | `dim_menu_items` | `menu_item_id` | `dim_restaurants` (`restaurant_id`) |
 | `dim_date` | `date_day` | |
 | `fct_orders` | `order_id` | `user_id` → dim_users, `restaurant_id` → dim_restaurants, `order_date` → dim_date.date_day |
-| `stg_order_items` | `order_item_id` | `order_id` → fct_orders, `restaurant_id` + `food_id` → dim_menu_items |
+| `stg_order_items` | `order_item_id` | `order_id` → fct_orders, `food_id` → stg_food. Not to dim_menu_items: 92% of ordered dishes aren't on that restaurant's menu |
 
 ## 5. Decisions made
 
