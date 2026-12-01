@@ -1,0 +1,3 @@
+add a column called "Topic", this topic will be decided based on the "comment" column. If the comment column states about any of the following topics (food quality, delivery, pricing, service, packaging), then add the specific topic. If the review contains no topic, mark it as "other". If the review contains several topics then add the topic that is most relevant. 
+
+also add another column based on the comment column called the "sentiment" column. This column will conclude whether the comment is of a positive sentiment or a negative sentiment. go ahead

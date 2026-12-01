@@ -1,3 +1,4 @@
+
 # Environment variables & secrets
 .env
 .env.*
@@ -10,6 +11,17 @@ service-account*.json
 *.pem
 keys/
 
+# Python environments
+.venv/
+.venv312/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
 # Raw & local datasets
 *.csv
 *.csv.gz
@@ -20,12 +32,11 @@ keys/
 data/
 out/
 
-# Python & Notebooks
-.venv/
-__pycache__/
-.ipynb_checkpoints/
-
-# dbt Build Files
+# dbt build files
 target/
 dbt_packages/
 logs/
+
+# IDE
+.vscode/
+.idea/
