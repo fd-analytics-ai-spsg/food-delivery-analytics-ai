@@ -8,8 +8,9 @@ with typed as (
         nullif(trim(regexp_extract(restaurant_city, r'^(.*),[^,]*$')), '')
                                                         as area,
         regexp_replace(trim(regexp_extract(restaurant_city, r'([^,]+)$')), r'-\d+$', '') as city,
-        nullif(trim(cuisine), '')                       as cuisines,
-        trim(split(cuisine, ',')[safe_offset(0)])       as main_cuisine,
+        -- 'nan' = no cuisine (3,635 orders from the 99 restaurants without one)
+        nullif(nullif(trim(cuisine), ''), 'nan')        as cuisines,
+        nullif(trim(split(cuisine, ',')[safe_offset(0)]), 'nan') as main_cuisine,
         safe_cast(items_count as int64)                 as items_count,
         safe_cast(sales_qty as int64)                   as sales_qty,
         safe_cast(subtotal as numeric)                  as subtotal,

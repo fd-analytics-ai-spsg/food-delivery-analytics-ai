@@ -36,8 +36,8 @@
 | r_id | `restaurant_id` | INT64 | |
 | restaurant_city | `area` | STRING | Text before the last comma; NULL if there's no comma (**Decision 2**) |
 | restaurant_city | `city` | STRING | Text after the last comma: `Ameerpet,Hyderabad` → Hyderabad. A trailing "-number" is removed: `Noida-1` → Noida |
-| cuisine | `cuisines` | STRING | Full list as given: `Sweets,Desserts` (**Decision 3**) |
-| cuisine | `main_cuisine` | STRING | First item in the list: Sweets |
+| cuisine | `cuisines` | STRING | Full list as given: `Sweets,Desserts` (**Decision 3**). The text `nan` becomes empty: 3,635 orders from the 99 restaurants with no cuisine |
+| cuisine | `main_cuisine` | STRING | First item in the list: Sweets. Empty when the cuisine is `nan` |
 | items_count | `items_count` | INT64 | Number of item lines |
 | sales_qty | `sales_qty` | INT64 | Total units |
 | subtotal | `subtotal` | NUMERIC | ₹ |
