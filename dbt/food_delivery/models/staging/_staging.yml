@@ -1,0 +1,41 @@
+version: 2
+models:
+  - name: stg_orders
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: order_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['delivered', 'cancelled', 'refunded']
+  - name: stg_order_items
+    columns:
+      - name: order_item_id
+        data_tests: [unique, not_null]
+  - name: stg_reviews
+    columns:
+      - name: review_id
+        data_tests: [unique, not_null]
+      - name: rating
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+  - name: stg_users
+    columns:
+      - name: user_id
+        data_tests: [unique, not_null]
+  - name: stg_restaurants
+    columns:
+      - name: restaurant_id
+        data_tests: [unique, not_null]
+  - name: stg_food
+    columns:
+      - name: food_id
+        data_tests: [unique, not_null]
+  - name: stg_menu_items
+    columns:
+      - name: menu_item_id
+        data_tests: [unique, not_null]

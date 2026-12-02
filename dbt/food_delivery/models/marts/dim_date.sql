@@ -1,7 +1,7 @@
--- dim_date: one row per calendar day, 2022-01-01 to 2026-12-31 (1826 rows)
+-- dim_date: one row per calendar day, 2024-01-01 to 2026-12-31 (1096 rows)
 with spine as (
     select date_day
-    from unnest(generate_date_array('2022-01-01', '2026-12-31', interval 1 day)) as date_day
+    from unnest(generate_date_array('2024-01-01', '2026-12-31', interval 1 day)) as date_day
 )
 
 select
