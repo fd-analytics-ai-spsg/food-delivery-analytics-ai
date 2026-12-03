@@ -12,10 +12,10 @@
 
 ## 1. Ground rules
 
-- **Currency:** every amount is in Indian rupees (₹, INR). After the load, check that no order uses another currency.
+- **Currency:** every amount is in Indian rupees (₹, INR). The load confirmed that every order is in INR.
 - **Time zone:** `order_datetime` is local India time (IST) and is never converted. Order times fall between about 7 am and 11 pm, which fits local time.
 - **Which date:** order metrics use `order_date`; review metrics use `review_date`. The orders run from 2024 to 2026.
-- **Order status** (lowercase after cleaning): `delivered`, `cancelled`, `refunded`. Only these 3 are expected; confirm after the load.
+- **Order status** (lowercase after cleaning): `delivered`, `cancelled`, `refunded`. Only these 3 appear in the full data.
 - **Completed order** = `order_status = 'delivered'`.
   - Cancelled and refunded orders still have amounts in the data, so **every money metric must filter on status**.
   - Cancelled and refunded orders have no delivery time and no customer rating.
@@ -23,7 +23,7 @@
 
 ## 2. What the amount columns mean
 
-Checked on the first rows of `orders.csv` and `order_items.csv`; confirm on the full data after the load.
+Checked on the first rows of `orders.csv` and `order_items.csv`, then confirmed on the full data (section 8).
 
 | Column | Meaning |
 |---|---|
@@ -110,12 +110,12 @@ Some reviews have no text. They still count in the average review rating, but Ge
 | 5 | Cohorts are based on | **The first delivered order** | Consistent with "completed order" |
 | 6 | Time zone | **India time, no conversion** | See the ground rules |
 
-## 8. Checks to run after the load (they confirm the rules above)
+## 8. Checks after the load (all passed on the full data, Nov 30 to Dec 2)
 
-- [ ] Row counts are as expected: orders = 10,000,000, order items ≈ 23 million, reviews = 300,000, restaurants ≈ 148,541
-- [ ] Orders with a currency other than INR = 0
-- [ ] `sales_amount = subtotal - discount + delivery_fee + gst` on every order
-- [ ] Full list of `order_status` values, and delivery time is empty only for cancelled and refunded orders
-- [ ] `order_date` = the date part of `order_datetime`
-- [ ] `items_count` = number of order item rows, `sales_qty` = sum of `quantity`, `subtotal` = sum of `line_amount`
-- [ ] Median and p90 delivery time on the full data, to confirm the 45-minute SLA
+- [x] Row counts are as expected: orders = 10,000,000, order items ≈ 23 million, reviews = 300,000, restaurants ≈ 148,541. **Passed:** 10,000,000 orders, 22,998,179 order items, 300,000 reviews, 148,541 restaurants
+- [x] Orders with a currency other than INR = 0. **Passed:** all 10,000,000 orders are in INR
+- [x] `sales_amount = subtotal - discount + delivery_fee + gst` on every order. **Passed**
+- [x] Full list of `order_status` values, and delivery time is empty only for cancelled and refunded orders. **Passed:** delivered 9,150,122, cancelled 599,251, refunded 250,627; delivery time is empty only for the 849,878 cancelled and refunded orders
+- [x] `order_date` = the date part of `order_datetime`. **Passed** on every order
+- [x] `items_count` = number of order item rows, `sales_qty` = sum of `quantity`, `subtotal` = sum of `line_amount`. **Passed** on every order
+- [x] Median and p90 delivery time on the full data, to confirm the 45-minute SLA. **Passed:** median 31 minutes, p90 45 minutes and 90.6% on time, so the 45-minute SLA stays
