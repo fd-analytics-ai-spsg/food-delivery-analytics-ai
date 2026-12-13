@@ -10,3 +10,8 @@ sources:
       - name: orders
       - name: order_items
       - name: reviews
+  - name: fd_ai
+    schema: fd_ai
+    tables:
+      - name: review_tags        # Gemini sentiment and topic (Phil)
+      - name: nlp_predictions    # our NLP model's predictions (Gouri)

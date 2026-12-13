@@ -1,0 +1,213 @@
+version: 2
+
+# Descriptions of the tables in fd_marts. persist_docs (dbt_project.yml) copies them into
+# BigQuery, where Phil's Text-to-SQL prompt and the dbt docs site read them.
+# Gouri adds the data tests here (tracker row 63). Phil adds the descriptions of his tables
+# (mart_restaurant_monthly, mart_item_sales, mart_review_insights) when he builds them.
+
+models:
+  - name: fct_orders
+    description: "One row per order: 10,000,000 simulated orders from 2024-01-01 to 2026-06-30. Money is in Indian rupees (INR). Partitioned by month on order_date, so filter on order_date to keep queries small. GMV, average order value and delivery metrics use delivered orders only (is_delivered = TRUE)."
+    columns:
+      - name: order_id
+        description: "Unique order ID"
+      - name: order_datetime
+        description: "When the order was placed, India time"
+      - name: order_date
+        description: "Order date, India time. Filter on it to keep queries small"
+      - name: order_hour
+        description: "Hour of day the order was placed, 0 to 23, India time"
+      - name: user_id
+        description: "Customer ID. Joins dim_users.user_id"
+      - name: restaurant_id
+        description: "Restaurant ID. Joins dim_restaurants.restaurant_id"
+      - name: area
+        description: "Area within the city, e.g. Ameerpet. Empty when the address has no area"
+      - name: city
+        description: "Restaurant city, e.g. Hyderabad (551 cities)"
+      - name: cuisines
+        description: "The restaurant's cuisines as a comma-separated list, e.g. 'Sweets,Desserts'. Empty for orders from the 99 restaurants with no cuisine"
+      - name: main_cuisine
+        description: "First cuisine in the list, e.g. Sweets. Use it to group by cuisine. Empty for the 99 restaurants with no cuisine"
+      - name: items_count
+        description: "Number of item lines in the order"
+      - name: sales_qty
+        description: "Total units in the order"
+      - name: subtotal
+        description: "Food value before discount (INR)"
+      - name: discount
+        description: "Discount given (INR)"
+      - name: delivery_fee
+        description: "Delivery charge (INR)"
+      - name: gst
+        description: "Tax: 5% of subtotal, rounded to whole rupees (INR)"
+      - name: sales_amount
+        description: "What the customer paid: subtotal - discount + delivery_fee + gst (INR). GMV = SUM(sales_amount) of delivered orders"
+      - name: payment_method
+        description: "One of: UPI, Card, Wallet, COD (cash on delivery), NetBanking"
+      - name: order_status
+        description: "One of: delivered, cancelled, refunded (lowercase)"
+      - name: is_delivered
+        description: "TRUE when order_status = 'delivered'. Use it for GMV, average order value and delivery metrics"
+      - name: customer_rating
+        description: "The customer's 1-5 rating of the order. Only some delivered orders have one; empty otherwise"
+      - name: delivery_time_min
+        description: "Minutes from order to delivery. Delivered orders only; empty for cancelled and refunded orders"
+      - name: is_on_time
+        description: "TRUE when a delivered order arrived within 45 minutes (our delivery target). Empty for cancelled and refunded orders"
+
+  - name: dim_users
+    description: "One row per customer: 100,000 simulated profiles with no names or contact details. Join to fct_orders on user_id. Show totals or averages by group, never rows about individual customers."
+    columns:
+      - name: user_id
+        description: "Customer ID"
+      - name: age
+        description: "Age in years (18 to 33 in this data)"
+      - name: age_group
+        description: "'Under 25' or '25-34'. Ages run from 18 to 33, so the older groups have no customers"
+      - name: gender
+        description: "Male or Female"
+      - name: marital_status
+        description: "Single, Married or Prefer not to say"
+      - name: occupation
+        description: "Student, Employee, Self Employed or House wife"
+      - name: monthly_income
+        description: "Income band: No Income, Below Rs.10000, 10001 to 25000, 25001 to 50000, More than 50000"
+      - name: education
+        description: "Graduate, Post Graduate, Ph.D, School or Uneducated"
+      - name: family_size
+        description: "Number of people in the household (1 to 6)"
+
+  - name: dim_restaurants
+    description: "One row per restaurant: 148,541 real Swiggy listings. Restaurant names repeat across the outlets of a chain, so show area and city with the name."
+    columns:
+      - name: restaurant_id
+        description: "Restaurant ID"
+      - name: restaurant_name
+        description: "Restaurant name. Chains have many outlets with the same name. Empty for 86 restaurants"
+      - name: area
+        description: "Area within the city. Empty when the address has no area"
+      - name: city
+        description: "City (551 cities)"
+      - name: rating
+        description: "Average Swiggy rating, 1 to 5. Empty when there were too few ratings"
+      - name: rating_count
+        description: "Number of ratings, from text like '50+ ratings' (50) or '1K+ ratings' (1000). Empty for 'Too Few Ratings'"
+      - name: cost_for_two
+        description: "Approximate cost for two people (INR)"
+      - name: cuisines
+        description: "The restaurant's cuisines as a comma-separated list. Empty for 99 restaurants"
+      - name: main_cuisine
+        description: "First cuisine in the list. Empty for 99 restaurants"
+
+  - name: dim_menu_items
+    description: "One row per dish on a restaurant's menu, with its menu price: 1,060,214 dishes from 12,013 restaurants (most restaurants have no menu in the data). These are menu prices, not sales: 92% of ordered dishes aren't on that restaurant's menu, so use fct_orders or mart_item_sales for sales."
+    columns:
+      - name: menu_item_id
+        description: "Unique ID: restaurant_id and food_id joined by a dash"
+      - name: restaurant_id
+        description: "Restaurant ID. Joins dim_restaurants.restaurant_id"
+      - name: food_id
+        description: "Dish ID, e.g. fd45084"
+      - name: food_name
+        description: "Dish name"
+      - name: is_veg
+        description: "TRUE for vegetarian dishes"
+      - name: price
+        description: "Menu price (INR). If the menu listed the dish twice with different prices, the lower one"
+      - name: cuisines
+        description: "The restaurant's cuisines as listed in the menu file"
+
+  - name: dim_date
+    description: "One row per calendar day from 2024-01-01 to 2026-12-31. Join with order_date = date_day for day names and weekends."
+    columns:
+      - name: date_day
+        description: "The date"
+      - name: year
+        description: "Year, e.g. 2025"
+      - name: month
+        description: "Month number, 1 to 12"
+      - name: year_month
+        description: "Year and month as text, e.g. 2025-03"
+      - name: day_name
+        description: "Monday to Sunday"
+      - name: is_weekend
+        description: "TRUE on Saturday and Sunday"
+
+  - name: mart_daily_gmv
+    description: "Sales per day, city and main cuisine. Rows hold counts and sums, so they can be added up. Money columns count delivered orders only. Combine rows with SUM, never AVG: average order value = SUM(gmv) / SUM(delivered_orders); discount rate = SUM(discount) / SUM(subtotal)."
+    columns:
+      - name: order_date
+        description: "Order date"
+      - name: city
+        description: "Restaurant city"
+      - name: main_cuisine
+        description: "Main cuisine. Empty for the 99 restaurants with no cuisine"
+      - name: orders
+        description: "All orders, whatever their status"
+      - name: delivered_orders
+        description: "Delivered orders"
+      - name: gmv
+        description: "SUM(sales_amount) of delivered orders (INR)"
+      - name: net_food_sales
+        description: "Food value after discount (subtotal - discount) of delivered orders (INR)"
+      - name: items_sold
+        description: "Units in delivered orders"
+      - name: discount
+        description: "Discounts on delivered orders (INR)"
+      - name: subtotal
+        description: "Food value before discount of delivered orders (INR)"
+      - name: aov
+        description: "Average order value for this row only (gmv / delivered_orders). To combine rows, use SUM(gmv) / SUM(delivered_orders)"
+
+  - name: mart_delivery_sla
+    description: "Delivery times per day and city, delivered orders only. Medians and 90th percentiles can't be combined across rows: for a month, a city or the whole period, compute them from fct_orders with APPROX_QUANTILES(delivery_time_min, 100). On-time rate across rows = SUM(on_time_orders) / SUM(delivered_orders)."
+    columns:
+      - name: order_date
+        description: "Order date"
+      - name: city
+        description: "Restaurant city"
+      - name: delivered_orders
+        description: "Delivered orders"
+      - name: median_delivery_min
+        description: "Median delivery time in minutes for this day and city (approximate)"
+      - name: p90_delivery_min
+        description: "90% of this day's delivered orders in this city arrived within this many minutes (approximate)"
+      - name: on_time_orders
+        description: "Orders delivered within 45 minutes"
+      - name: on_time_rate
+        description: "on_time_orders / delivered_orders for this row only"
+
+  - name: mart_cancellations
+    description: "Orders, cancellations and refunds per day, city and hour of day. Rows can be added up. Cancellation rate across rows = SUM(cancelled_orders) / SUM(orders). For cancellations per restaurant, use mart_restaurant_monthly."
+    columns:
+      - name: order_date
+        description: "Order date"
+      - name: city
+        description: "Restaurant city"
+      - name: order_hour
+        description: "Hour of day, 0 to 23, India time"
+      - name: orders
+        description: "All orders, whatever their status"
+      - name: cancelled_orders
+        description: "Cancelled orders"
+      - name: refunded_orders
+        description: "Refunded orders"
+      - name: cancellation_rate
+        description: "cancelled_orders / orders for this row only"
+      - name: refund_rate
+        description: "refunded_orders / orders for this row only"
+
+  - name: mart_user_cohorts
+    description: "Customer retention: customers grouped by the month of their first delivered order (their cohort). One row per cohort month and months since that first month. Combine rows with SUM(active_users) / SUM(cohort_users)."
+    columns:
+      - name: cohort_month
+        description: "Month of the customers' first delivered order (first day of the month)"
+      - name: months_since_first
+        description: "Months since the cohort month; 0 = the cohort month itself"
+      - name: active_users
+        description: "Customers from this cohort with at least one delivered order in that month"
+      - name: cohort_users
+        description: "Number of customers in the cohort"
+      - name: retention_rate
+        description: "active_users / cohort_users. Month 0 is always 1 (100%)"
