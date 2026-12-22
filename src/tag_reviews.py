@@ -1,13 +1,14 @@
+
 import json
 import os
 import uuid
 from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
-
+from google import genai
+from google.genai import types
 from dotenv import load_dotenv
-from google import genai.\.venv312\Scripts\Activate.ps1
-from google.cloud import bigquery
+from google.cloud import bigquery 
 from google.genai import types
 
 
@@ -358,4 +359,3 @@ def main():
 
 if __name__ == "__main__":
     main()
->>>>>>> 1658499 (Update review tagging script)
