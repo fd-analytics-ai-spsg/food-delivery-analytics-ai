@@ -1,0 +1,270 @@
+
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from dotenv import load_dotenv
+from google import genai
+from google.cloud import bigquery
+from google.genai import types
+
+
+# --------------------------------------------------
+# 1. CONFIGURATION
+# --------------------------------------------------
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(PROJECT_ROOT / ".env")
+
+PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT")
+VERTEX_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
+EMBEDDING_MODEL = os.getenv(
+    "EMBEDDING_MODEL",
+    "gemini-embedding-001"
+)
+
+if not PROJECT_ID:
+    raise ValueError("GOOGLE_CLOUD_PROJECT is missing from .env")
+
+SOURCE_TABLE = f"{PROJECT_ID}.fd_staging.stg_reviews"
+DESTINATION_TABLE = f"{PROJECT_ID}.fd_ai.review_embeddings"
+
+BATCH_SIZE = 25
+EMBEDDING_DIMENSIONS = 768
+
+print("Initializing review embedding pipeline...", flush=True)
+
+
+# --------------------------------------------------
+# 2. INITIALIZE CLIENTS
+# --------------------------------------------------
+
+bq_client = bigquery.Client(project=PROJECT_ID)
+
+genai_client = genai.Client(
+    vertexai=True,
+    project=PROJECT_ID,
+    location=VERTEX_LOCATION
+)
+
+BQ_LOCATION = bq_client.get_dataset(
+    f"{PROJECT_ID}.fd_ai"
+).location
+
+
+# --------------------------------------------------
+# 3. CREATE DESTINATION TABLE
+# --------------------------------------------------
+
+def create_destination_table():
+
+    schema = [
+        bigquery.SchemaField("review_id", "STRING"),
+        bigquery.SchemaField(
+            "embedding", "FLOAT64", mode="REPEATED"
+        ),
+        bigquery.SchemaField("model", "STRING"),
+        bigquery.SchemaField("embedded_at", "TIMESTAMP"),
+    ]
+
+    try:
+        table = bq_client.get_table(DESTINATION_TABLE)
+        print("Destination table already exists.", flush=True)
+
+    except Exception as error:
+        if not isinstance(error, Exception):
+            raise
+
+        table = bigquery.Table(
+            DESTINATION_TABLE,
+            schema=schema
+        )
+
+        table.expires = (
+            datetime.now(timezone.utc)
+            + timedelta(days=59)
+        )
+
+        table = bq_client.create_table(table)
+        print("Destination table created.", flush=True)
+
+    # Ensure the table expires within the Sandbox limit.
+    required_expiry = (
+        datetime.now(timezone.utc)
+        + timedelta(days=59)
+    )
+
+    if table.expires is None or table.expires > required_expiry:
+        table.expires = required_expiry
+        bq_client.update_table(table, ["expires"])
+
+
+# --------------------------------------------------
+# 4. FETCH UNEMBEDDED REVIEWS
+# --------------------------------------------------
+
+def fetch_unembedded_reviews():
+
+    query = f"""
+        SELECT
+            CAST(s.review_id AS STRING) AS review_id,
+            ANY_VALUE(s.review_text) AS comment
+
+        FROM `{SOURCE_TABLE}` AS s
+
+        WHERE
+            s.review_id IS NOT NULL
+            AND s.review_text IS NOT NULL
+            AND TRIM(s.review_text) != ''
+
+            AND NOT EXISTS (
+                SELECT 1
+                FROM `{DESTINATION_TABLE}` AS e
+                WHERE e.review_id = CAST(s.review_id AS STRING)
+            )
+
+        GROUP BY s.review_id
+    """
+
+    job = bq_client.query(query, location=BQ_LOCATION)
+
+    reviews = [
+        {
+            "review_id": row.review_id,
+            "comment": row.comment
+        }
+        for row in job.result()
+    ]
+
+    print(
+        f"Unembedded reviews found: {len(reviews)}",
+        flush=True
+    )
+
+    return reviews
+
+
+# --------------------------------------------------
+# 5. GENERATE EMBEDDINGS
+# --------------------------------------------------
+
+def generate_embeddings(reviews):
+
+    texts = [review["comment"] for review in reviews]
+
+    response = genai_client.models.embed_content(
+        model=EMBEDDING_MODEL,
+        contents=texts,
+        config=types.EmbedContentConfig(
+            task_type="RETRIEVAL_DOCUMENT",
+            output_dimensionality=EMBEDDING_DIMENSIONS
+        )
+    )
+
+    if not response.embeddings:
+        raise RuntimeError("No embeddings returned by Gemini.")
+
+    if len(response.embeddings) != len(reviews):
+        raise RuntimeError(
+            "Embedding count does not match review count."
+        )
+
+    embeddings = [
+        embedding.values
+        for embedding in response.embeddings
+    ]
+
+    for embedding in embeddings:
+        if embedding is None or len(embedding) != EMBEDDING_DIMENSIONS:
+            raise RuntimeError("Unexpected embedding dimensions.")
+
+    return embeddings
+
+
+# --------------------------------------------------
+# 6. SAVE EMBEDDINGS
+# --------------------------------------------------
+
+def save_embeddings(reviews, embeddings):
+
+    timestamp = datetime.now(timezone.utc).isoformat()
+
+    rows = []
+
+    for review, embedding in zip(reviews, embeddings):
+        rows.append({
+            "review_id": review["review_id"],
+            "embedding": embedding,
+            "model": EMBEDDING_MODEL,
+            "embedded_at": timestamp
+        })
+
+    job_config = bigquery.LoadJobConfig(
+        schema=[
+            bigquery.SchemaField("review_id", "STRING"),
+            bigquery.SchemaField(
+                "embedding", "FLOAT64", mode="REPEATED"
+            ),
+            bigquery.SchemaField("model", "STRING"),
+            bigquery.SchemaField("embedded_at", "TIMESTAMP"),
+        ],
+        write_disposition=bigquery.WriteDisposition.WRITE_APPEND
+    )
+
+    job = bq_client.load_table_from_json(
+        rows,
+        DESTINATION_TABLE,
+        job_config=job_config,
+        location=BQ_LOCATION
+    )
+
+    job.result()
+
+    print(
+        f"Saved {len(rows)} review embeddings.",
+        flush=True
+    )
+
+
+# --------------------------------------------------
+# 7. MAIN PIPELINE
+# --------------------------------------------------
+
+def main():
+
+    print("\nStarting review embedding pipeline...", flush=True)
+
+    create_destination_table()
+
+    reviews = fetch_unembedded_reviews()
+
+    if not reviews:
+        print("No new reviews to embed.", flush=True)
+        return
+
+    total = len(reviews)
+
+    for start in range(0, total, BATCH_SIZE):
+
+        batch = reviews[start:start + BATCH_SIZE]
+
+        batch_number = start // BATCH_SIZE + 1
+
+        print(
+            f"\nProcessing batch {batch_number}: "
+            f"{len(batch)} reviews",
+            flush=True
+        )
+
+        embeddings = generate_embeddings(batch)
+
+        save_embeddings(batch, embeddings)
+
+    print(
+        "\nReview embedding pipeline completed successfully.",
+        flush=True
+    )
+
+
+if __name__ == "__main__":
+    main()
