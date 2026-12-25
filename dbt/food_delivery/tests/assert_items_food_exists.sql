@@ -4,4 +4,4 @@
 select oi.order_item_id, oi.food_id
 from {{ ref('stg_order_items') }} oi
 left join {{ ref('stg_food') }} f using (food_id)
-where f.food_id is null;
+where f.food_id is null

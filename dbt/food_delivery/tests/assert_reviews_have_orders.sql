@@ -4,4 +4,4 @@
 select r.review_id, r.order_id
 from {{ ref('stg_reviews') }} r
 left join {{ ref('fct_orders') }} o using (order_id)
-where o.order_id is null;
+where o.order_id is null

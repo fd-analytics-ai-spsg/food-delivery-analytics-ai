@@ -14,4 +14,4 @@ left join items i using (order_id)
 where i.order_id is null
    or o.items_count != i.lines
    or o.sales_qty != i.units
-   or o.subtotal != i.amount;
+   or o.subtotal != i.amount
