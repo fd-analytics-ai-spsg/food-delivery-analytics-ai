@@ -1,0 +1,7 @@
+pydantic
+google-genai
+python-dotenv
+dbt-bigquery
+pandas
+numpy
+db-dtypes
