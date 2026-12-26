@@ -1,4 +1,3 @@
-@'
 {{ config(
     materialized = 'table',
     partition_by = {
@@ -88,4 +87,3 @@ from monthly_orders o
 
 left join {{ ref('dim_restaurants') }} r
     on o.restaurant_id = r.restaurant_id
-'@ | Set-Content -Encoding utf8 .\models\marts\mart_restaurant_monthly.sql
