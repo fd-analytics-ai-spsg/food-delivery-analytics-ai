@@ -1,4 +1,3 @@
-@'
 {{ config(
     materialized = 'table',
     partition_by = {
@@ -68,4 +67,3 @@ left join {{ ref('dim_restaurants') }} r
 
 left join {{ ref('stg_food') }} f
     on s.food_id = f.food_id
-'@ | Set-Content -Encoding utf8 .\models\marts\mart_item_sales.sql
