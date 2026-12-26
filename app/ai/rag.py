@@ -9,7 +9,7 @@ from google.cloud import bigquery
 load_dotenv()
 
 # Configuration
-PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT")
+PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "fd-analytics-ai-spsg26")
 LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "asia-south1")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 EMBEDDING_MODEL = os.getenv(
