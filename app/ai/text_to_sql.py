@@ -9,21 +9,17 @@ from pydantic import BaseModel
 
 load_dotenv()
 
-# Configuration
-PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT")
-LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "asia-south1")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-
-# Only allow queries against these datasets.
-ALLOWED_DATASETS = {
-    item.strip()
-    for item in os.getenv(
-        "AI_ALLOWED_DATASETS",
-        "fd_marts,fd_staging"
-    ).split(",")
-    if item.strip()
-}
-
+PROJECT_ID = (
+    os.getenv("GCP_PROJECT")
+    or os.getenv("GOOGLE_CLOUD_PROJECT")
+    or "fd-analytics-ai-spsg26"
+)
+LOCATION = (
+    os.getenv("GCP_LOCATION")
+    or os.getenv("GOOGLE_CLOUD_LOCATION")
+    or "asia-south1"
+)
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 MAX_BYTES_BILLED = 1_000_000_000
 
 BLOCKED = re.compile(
