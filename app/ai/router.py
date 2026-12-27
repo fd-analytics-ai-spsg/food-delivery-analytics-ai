@@ -5,8 +5,8 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-from ai.rag import answer_review_question
-from ai.text_to_sql import answer_data_question
+from ai.rag import answer_review_question, ask_reviews
+from ai.text_to_sql import answer_data_question, answer_numbers
 
 load_dotenv()
 
