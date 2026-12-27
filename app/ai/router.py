@@ -125,41 +125,42 @@ FINAL ANSWER:
     return response.text or "Unable to generate a combined answer."
 
 
-def process_question(question):
-    """Route the question to the appropriate AI component."""
+def route(question):
+    """Classify and route a question to the appropriate AI component."""
 
     classification = classify_question(question)
 
-    route = classification["route"]
+    selected_route = classification["route"]
+    reason = classification["reason"]
 
-    if route == "RAG":
+    if selected_route == "RAG":
 
-        result = answer_review_question(question)
+        result = ask_reviews(question)
 
         return {
-            "route": route,
-            "reason": classification["reason"],
+            "route": selected_route,
+            "reason": reason,
             "answer": result["answer"],
             "sources": result["sources"]
         }
 
-    elif route == "TEXT_TO_SQL":
+    elif selected_route == "TEXT_TO_SQL":
 
-        result = answer_data_question(question)
+        result = answer_numbers(question)
 
         return {
-            "route": route,
-            "reason": classification["reason"],
+            "route": selected_route,
+            "reason": reason,
             "answer": "SQL query executed successfully.",
             "sql": result["sql"],
             "results": result["results"]
         }
 
-    elif route == "HYBRID":
+    elif selected_route == "HYBRID":
 
-        rag_result = answer_review_question(question)
+        rag_result = ask_reviews(question)
 
-        sql_result = answer_data_question(question)
+        sql_result = answer_numbers(question)
 
         answer = synthesize_hybrid_answer(
             question,
@@ -168,14 +169,20 @@ def process_question(question):
         )
 
         return {
-            "route": route,
-            "reason": classification["reason"],
+            "route": selected_route,
+            "reason": reason,
             "answer": answer,
             "sql": sql_result["sql"],
             "results": sql_result["results"],
             "sources": rag_result["sources"]
         }
 
+    raise ValueError(f"Unsupported route: {selected_route}")
+
+
+def process_question(question):
+    """Backward-compatible alias for the main routing function."""
+    return route(question)
 
 if __name__ == "__main__":
 
