@@ -235,6 +235,10 @@ def answer_review_question(question):
         "sources": reviews
     }
 
+def ask_reviews(question):
+    """Public entry point for asking questions about customer reviews."""
+    return answer_review_question(question)
+
 
 if __name__ == "__main__":
     question = input("Ask a question about customer reviews: ")
