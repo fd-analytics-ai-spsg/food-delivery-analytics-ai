@@ -1,302 +1,179 @@
-
 import os
 import re
+
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
 from google.cloud import bigquery
+from google.genai import types
+from pydantic import BaseModel
 
 load_dotenv()
 
-# Configuration
-PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT")
-LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "asia-south1")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-
-# Only allow queries against these datasets.
-ALLOWED_DATASETS = {
-    item.strip()
-    for item in os.getenv(
-        "AI_ALLOWED_DATASETS",
-        "fd_marts,fd_staging"
-    ).split(",")
-    if item.strip()
-}
-
+PROJECT_ID = (
+    os.getenv("GCP_PROJECT")
+    or os.getenv("GOOGLE_CLOUD_PROJECT")
+    or "fd-analytics-ai-spsg26"
+)
+LOCATION = (
+    os.getenv("GCP_LOCATION")
+    or os.getenv("GOOGLE_CLOUD_LOCATION")
+    or "asia-south1"
+)
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 MAX_BYTES_BILLED = 1_000_000_000
 
-if not PROJECT_ID:
-    raise ValueError("GOOGLE_CLOUD_PROJECT is missing from .env")
-
-bq_client = bigquery.Client(project=PROJECT_ID)
-
-gemini_client = genai.Client(
-    vertexai=True,
-    project=PROJECT_ID,
-    location=LOCATION
+BLOCKED = re.compile(
+    r"\b(insert|update|delete|merge|drop|create|alter|truncate|grant|"
+    r"revoke|call|execute|export|load|assert)\b",
+    re.IGNORECASE,
+)
+OTHER_DATASETS = re.compile(
+    r"\b(fd_raw|fd_staging|information_schema)\b",
+    re.IGNORECASE,
 )
 
-
-def get_database_schema():
-    """Retrieve available tables and columns from BigQuery."""
-
-    schema_description = []
-
-    for dataset in sorted(ALLOWED_DATASETS):
-
-        query = f"""
-            SELECT
-                table_name,
-                column_name,
-                data_type
-            FROM `{PROJECT_ID}.{dataset}.INFORMATION_SCHEMA.COLUMNS`
-            ORDER BY table_name, ordinal_position
-        """
-
-        rows = bq_client.query(query).result()
-
-        for row in rows:
-            schema_description.append(
-                f"Table: `{PROJECT_ID}.{dataset}.{row.table_name}`\n"
-                f"Column: {row.column_name} ({row.data_type})"
-            )
-
-    if not schema_description:
-        raise ValueError(
-            "No tables found in the approved datasets."
-        )
-
-    return "\n".join(schema_description)
-
-
-def generate_sql(question):
-    """Generate SQL using Gemini and actual database schemas."""
-
-    schema = get_database_schema()
-
-    prompt = f"""
-You are an expert BigQuery SQL developer.
-
-Convert the user's natural-language question into a valid
-Google BigQuery SQL query.
-
-AVAILABLE DATABASE SCHEMA:
-{schema}
-
-STRICT RULES:
-1. Generate only a single SELECT query.
-2. Do not generate INSERT, UPDATE, DELETE, MERGE,
-   DROP, CREATE, ALTER, TRUNCATE, or other modifications.
-3. Do not use stored procedures or scripting.
-4. Only query tables listed in the supplied schema.
-5. Always use fully qualified table names:
-   `project.dataset.table`
-6. Only use the approved datasets:
-   {", ".join(sorted(ALLOWED_DATASETS))}
-7. Do not invent table or column names.
-8. Do not use SELECT *.
-9. Use reasonable LIMIT values when appropriate.
-10. Return only SQL. No Markdown or explanations.
-
-USER QUESTION:
-{question}
+SCHEMA_TEXT = """
+fct_orders(order_id, order_date, order_hour, user_id, restaurant_id, area, city,
+  main_cuisine, payment_method, order_status, is_delivered, items_count,
+  sales_qty, subtotal, discount, delivery_fee, gst, sales_amount,
+  customer_rating, delivery_time_min, is_on_time)
+mart_daily_gmv(order_date, city, main_cuisine, orders, delivered_orders,
+  gmv, net_food_sales, items_sold, aov, discount, subtotal)
+mart_delivery_sla(order_date, city, delivered_orders, median_delivery_min,
+  p90_delivery_min, on_time_orders, on_time_rate)
+mart_cancellations(order_date, city, order_hour, orders, cancelled_orders,
+  refunded_orders, cancellation_rate, refund_rate)
+mart_user_cohorts(cohort_month, months_since_first, active_users,
+  cohort_users, retention_rate)
+dim_restaurants(restaurant_id, restaurant_name, area, city, rating, cost_for_two,
+  main_cuisine)
+dim_users(user_id, age, age_group, gender, marital_status, occupation,
+  monthly_income, education, family_size)
+mart_restaurant_monthly(restaurant_id, order_month, restaurant_name, area, city,
+  main_cuisine, orders, delivered_orders, cancelled_orders, gmv,
+  delivery_minutes, on_time_orders, rating_sum, rated_orders)
+mart_item_sales(restaurant_id, food_id, restaurant_name, area, city, food_name,
+  is_veg, orders, units_sold, item_sales)
+mart_review_insights(review_id, review_date, restaurant_id, restaurant_name,
+  city, main_cuisine, rating, review_text, sentiment, topic, is_tagged,
+  delivery_time_min, is_on_time)
+Rules: money is INR. GMV = SUM(sales_amount) of delivered orders.
+order_status is 'delivered', 'cancelled' or 'refunded'.
+To combine rows, never average aov or rates: recompute from the sums.
+Restaurant names repeat across outlets (chains): when a name matches several
+outlets, group by restaurant_name, area and city.
+Per restaurant: aov = gmv / delivered_orders, average delivery time =
+delivery_minutes / delivered_orders, average rating = rating_sum / rated_orders.
+item_sales is before order discounts; use units_sold for top-selling dishes.
+Review topics: food quality, delivery, pricing, service, packaging, other.
+Reviews never mention dishes, cleanliness or hygiene.
+Discount rate = SUM(discount) / SUM(subtotal), from mart_daily_gmv.
+dim_users joins fct_orders on user_id. Only show totals or averages by group,
+never rows about individual users.
 """
 
-    response = gemini_client.models.generate_content(
+PROMPT = """You write ONE BigQuery Standard SQL SELECT query that answers
+the question. Use only the tables below (dataset fd_marts, no dataset
+prefix needed). Add LIMIT 100 unless the question asks for a single total.
+Also write one plain-English sentence for users saying what was counted, with
+no SQL words (for example: 'Delivered orders in Hyderabad, Jan-Mar 2026, from
+the daily sales table').
+
+{schema}
+Question: {question}"""
+
+
+class SqlAnswer(BaseModel):
+    sql: str
+    explanation: str
+
+
+def _get_clients(bq=None, ai=None):
+    if bq is None:
+        bq = bigquery.Client(project=PROJECT_ID, location=LOCATION)
+    if ai is None:
+        ai = genai.Client(vertexai=True, project=PROJECT_ID, location=LOCATION)
+    return bq, ai
+
+
+def generate_sql(question, ai=None):
+    """Generate a single BigQuery SELECT query and plain-English explanation."""
+    _, ai = _get_clients(ai=ai)
+    response = ai.models.generate_content(
         model=GEMINI_MODEL,
-        contents=prompt,
+        contents=PROMPT.format(schema=SCHEMA_TEXT, question=question),
         config=types.GenerateContentConfig(
-            temperature=0
-        )
+            temperature=0,
+            response_mime_type="application/json",
+            response_schema=SqlAnswer,
+        ),
     )
-
-    if not response.text:
+    if response.parsed is None:
         raise ValueError("Gemini did not return a SQL query.")
-
-    sql = response.text.strip()
-
-    # Remove Markdown code fences if Gemini adds them.
-    sql = re.sub(
-        r"^```(?:sql)?\s*|\s*```$",
-        "",
-        sql,
-        flags=re.IGNORECASE
-    ).strip()
-
-    return sql
+    sql = response.parsed.sql.strip().rstrip(";")
+    return sql, response.parsed.explanation.strip()
 
 
 def validate_sql(sql):
-    """Validate generated SQL before execution."""
-
-    sql = sql.strip()
-
-    if not sql:
+    """Raise ValueError if the query is not allowed."""
+    if not sql or not sql.strip():
         raise ValueError("SQL query is empty.")
-
-    # Only a single SELECT statement is allowed.
-    if not re.match(r"^SELECT\b", sql, re.IGNORECASE):
+    lowered = sql.lower().lstrip("( \n\t")
+    if not lowered.startswith(("select", "with")):
         raise ValueError("Only SELECT queries are allowed.")
-
-    # Block multiple statements.
     if ";" in sql:
-        raise ValueError("Multiple SQL statements are not allowed.")
-
-    # Block SQL comments.
+        raise ValueError("Only one statement is allowed.")
     if "--" in sql or "/*" in sql or "*/" in sql:
         raise ValueError("SQL comments are not allowed.")
-
-    forbidden_keywords = [
-        "INSERT", "UPDATE", "DELETE", "MERGE",
-        "DROP", "CREATE", "ALTER", "TRUNCATE",
-        "GRANT", "REVOKE", "CALL", "EXECUTE",
-        "EXPORT", "LOAD", "ASSERT"
-    ]
-
-    for keyword in forbidden_keywords:
-        pattern = rf"\b{keyword}\b"
-
-        if re.search(pattern, sql, re.IGNORECASE):
-            raise ValueError(
-                f"Forbidden SQL operation detected: {keyword}"
-            )
-
-    # Require fully qualified, backtick-quoted table names.
-    table_references = re.findall(
-        r"\b(?:FROM|JOIN)\s+`([^`]+)`",
-        sql,
-        flags=re.IGNORECASE
-    )
-
-    if not table_references:
-        raise ValueError(
-            "Query must reference an approved BigQuery table."
-        )
-
-    # Reject unquoted or unqualified table references.
-    unquoted_reference = re.search(
-        r"\b(?:FROM|JOIN)\s+(?!`)",
-        sql,
-        flags=re.IGNORECASE
-    )
-
-    if unquoted_reference:
-        raise ValueError(
-            "All table references must be fully qualified "
-            "and enclosed in backticks."
-        )
-
-    for reference in table_references:
-
-        parts = reference.split(".")
-
-        if len(parts) != 3:
-            raise ValueError(
-                f"Invalid table reference: {reference}"
-            )
-
-        project, dataset, table = parts
-
-        if project != PROJECT_ID:
-            raise ValueError(
-                "Queries against other projects are not allowed."
-            )
-
-        if dataset not in ALLOWED_DATASETS:
-            raise ValueError(
-                f"Dataset {dataset} is not approved."
-            )
-
-        if not table:
-            raise ValueError("Invalid table name.")
-
+    if BLOCKED.search(sql):
+        raise ValueError("The query contains a blocked keyword.")
+    if OTHER_DATASETS.search(sql):
+        raise ValueError("Only the fd_marts tables can be used.")
     return True
 
 
-def execute_query(sql):
-    """Dry-run and execute a validated query."""
-
+def run_sql(sql, bq=None):
+    """Dry-run to check bytes, then execute against fd_marts."""
+    bq, _ = _get_clients(bq=bq)
     validate_sql(sql)
-
-    # First perform a dry run to check SQL and estimate bytes.
-    dry_run_config = bigquery.QueryJobConfig(
-        dry_run=True,
-        use_query_cache=False
-    )
-
-    dry_run_job = bq_client.query(
+    dataset = f"{PROJECT_ID}.fd_marts"
+    dry = bq.query(
         sql,
-        job_config=dry_run_config
+        job_config=bigquery.QueryJobConfig(
+            default_dataset=dataset,
+            dry_run=True,
+            use_query_cache=False,
+        ),
     )
+    estimated = dry.total_bytes_processed or 0
+    if estimated > MAX_BYTES_BILLED:
+        gb = estimated / 1e9
+        raise ValueError(f"This query would read {gb:.1f} GB (limit 1 GB).")
 
-    estimated_bytes = dry_run_job.total_bytes_processed or 0
-
-    if estimated_bytes > MAX_BYTES_BILLED:
-        raise ValueError(
-            "Query exceeds the configured data processing limit."
-        )
-
-    # Execute the actual query with a processing limit.
-    query_config = bigquery.QueryJobConfig(
-        maximum_bytes_billed=MAX_BYTES_BILLED,
-        use_query_cache=True
-    )
-
-    query_job = bq_client.query(
+    job = bq.query(
         sql,
-        job_config=query_config
+        job_config=bigquery.QueryJobConfig(
+            default_dataset=dataset,
+            maximum_bytes_billed=MAX_BYTES_BILLED,
+            use_query_cache=True,
+        ),
     )
-
-    rows = query_job.result()
-
-    results = [
-        dict(row.items())
-        for row in rows
-    ]
-
-    return results
+    return job.to_dataframe()
 
 
-def answer_data_question(question):
-    """Complete Text-to-SQL pipeline."""
-
-    sql = generate_sql(question)
-
+def answer_numbers(question, bq=None, ai=None):
+    """Return (summary, explanation, sql, dataframe)."""
+    bq, ai = _get_clients(bq, ai)
+    sql, explanation = generate_sql(question, ai)
     validate_sql(sql)
-
-    results = execute_query(sql)
-
-    return {
-        "method": "TEXT_TO_SQL",
-        "question": question,
-        "sql": sql,
-        "results": results
-    }
-
-def answer_numbers(question):
-    """Answer numerical business questions using BigQuery."""
-
-    result = answer_data_question(question)
-
-    result["method"] = "ANSWER_NUMBERS"
-
-    return result
-
-
-if __name__ == "__main__":
-
-    question = input("Ask a question about your data: ")
-
-    try:
-        result = answer_data_question(question)
-
-        print("\nGENERATED SQL:")
-        print(result["sql"])
-
-        print("\nQUERY RESULTS:")
-
-        for row in result["results"]:
-            print(row)
-
-    except Exception as error:
-        print(f"\nError: {error}")
+    df = run_sql(sql, bq)
+    summary_resp = ai.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=(
+            f"Question: {question}\nQuery result:\n"
+            f"{df.head(20).to_csv(index=False)}\n"
+            "Answer in one or two sentences using only this result."
+        ),
+    )
+    summary = summary_resp.text or "Query completed."
+    return summary, explanation, sql, df

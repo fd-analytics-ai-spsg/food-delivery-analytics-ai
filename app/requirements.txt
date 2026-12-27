@@ -1,0 +1,7 @@
+streamlit>=1.40
+google-cloud-bigquery>=3.25
+google-genai>=1.0
+pydantic>=2
+pandas
+db-dtypes
+python-dotenv

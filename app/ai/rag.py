@@ -1,258 +1,99 @@
-
 import os
-import math
+
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
 from google.cloud import bigquery
+from google.genai import types
 
 load_dotenv()
 
-# Configuration
-PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "fd-analytics-ai-spsg26")
-LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "asia-south1")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-EMBEDDING_MODEL = os.getenv(
-    "EMBEDDING_MODEL", "gemini-embedding-001"
+PROJECT_ID = (
+    os.getenv("GCP_PROJECT")
+    or os.getenv("GOOGLE_CLOUD_PROJECT")
+    or "fd-analytics-ai-spsg26"
 )
-
-EMBEDDINGS_TABLE = f"{PROJECT_ID}.fd_ai.review_embeddings"
-REVIEWS_TABLE = f"{PROJECT_ID}.fd_raw.reviews"
-
-TOP_K = 5
+LOCATION = (
+    os.getenv("GCP_LOCATION")
+    or os.getenv("GOOGLE_CLOUD_LOCATION")
+    or "asia-south1"
+)
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
 EMBEDDING_DIMENSION = 768
-
-if not PROJECT_ID:
-    raise ValueError("GOOGLE_CLOUD_PROJECT is missing from .env")
-
-# Clients
-bq_client = bigquery.Client(project=PROJECT_ID)
-
-gemini_client = genai.Client(
-    vertexai=True,
-    project=PROJECT_ID,
-    location=LOCATION
-)
+TOP_K = 8
 
 
-def get_embedding(text):
-    """Convert text into an embedding vector."""
+def _get_clients(bq=None, ai=None):
+    if bq is None:
+        bq = bigquery.Client(project=PROJECT_ID, location=LOCATION)
+    if ai is None:
+        ai = genai.Client(vertexai=True, project=PROJECT_ID, location=LOCATION)
+    return bq, ai
 
-    response = gemini_client.models.embed_content(
+
+def ask_reviews(question, bq=None, ai=None):
+    """Return (answer, list of reviews used)."""
+    bq, ai = _get_clients(bq, ai)
+
+    qvec = ai.models.embed_content(
         model=EMBEDDING_MODEL,
-        contents=text,
+        contents=question,
         config=types.EmbedContentConfig(
             task_type="RETRIEVAL_QUERY",
-            output_dimensionality=EMBEDDING_DIMENSION
+            output_dimensionality=EMBEDDING_DIMENSION,
+        ),
+    ).embeddings[0].values
+
+    sql_search = f"""
+        SELECT base.review_id, distance
+        FROM VECTOR_SEARCH(
+            TABLE `{PROJECT_ID}.fd_ai.review_embeddings`,
+            'embedding',
+            (SELECT @qvec AS embedding),
+            top_k => {TOP_K},
+            distance_type => 'COSINE'
         )
-    )
-
-    return list(response.embeddings[0].values)
-
-
-def cosine_similarity(vector_a, vector_b):
-    """Calculate cosine similarity between two vectors."""
-
-    if len(vector_a) != len(vector_b):
-        return -1
-
-    dot_product = sum(a * b for a, b in zip(vector_a, vector_b))
-
-    norm_a = math.sqrt(sum(a * a for a in vector_a))
-    norm_b = math.sqrt(sum(b * b for b in vector_b))
-
-    if norm_a == 0 or norm_b == 0:
-        return 0
-
-    return dot_product / (norm_a * norm_b)
-
-
-def retrieve_reviews(question, top_k=TOP_K):
-    """Retrieve the most semantically relevant reviews."""
-
-    # Verify the embedding table schema.
-    table = bq_client.get_table(EMBEDDINGS_TABLE)
-    field_names = {field.name for field in table.schema}
-
-    required_fields = {"review_id", "embedding"}
-
-    if not required_fields.issubset(field_names):
-        raise ValueError(
-            "Unexpected review_embeddings schema. "
-            "Expected review_id and embedding columns. "
-            f"Found: {sorted(field_names)}"
-        )
-
-    question_embedding = get_embedding(question)
-
-    query = f"""
-        SELECT
-            CAST(review_id AS STRING) AS review_id,
-            embedding
-        FROM `{EMBEDDINGS_TABLE}`
-        WHERE embedding IS NOT NULL
+        ORDER BY distance
     """
-
-    rows = bq_client.query(query).result()
-
-    scored_reviews = []
-
-    for row in rows:
-        stored_embedding = row.embedding
-
-        if not stored_embedding:
-            continue
-
-        similarity = cosine_similarity(
-            question_embedding,
-            list(stored_embedding)
-        )
-
-        scored_reviews.append({
-            "review_id": row.review_id,
-            "similarity": similarity
-        })
-
-    scored_reviews.sort(
-        key=lambda item: item["similarity"],
-        reverse=True
+    search_cfg = bigquery.QueryJobConfig(
+        query_parameters=[bigquery.ArrayQueryParameter("qvec", "FLOAT64", list(qvec))]
     )
+    matched = list(bq.query(sql_search, job_config=search_cfg))
+    if not matched:
+        return "I couldn't find any reviews about that.", []
 
-    selected = scored_reviews[:top_k]
-
-    if not selected:
-        return []
-
-    review_ids = [item["review_id"] for item in selected]
-
-    # Retrieve the original review text.
-    review_query = f"""
-        SELECT
-            CAST(review_id AS STRING) AS review_id,
-            comment
-        FROM `{REVIEWS_TABLE}`
+    review_ids = [str(row.review_id) for row in matched]
+    sql_reviews = f"""
+        SELECT review_id, review_text, rating, city, review_date
+        FROM `{PROJECT_ID}.fd_marts.mart_review_insights`
         WHERE CAST(review_id AS STRING) IN UNNEST(@review_ids)
+        LIMIT {TOP_K}
     """
-
-    job_config = bigquery.QueryJobConfig(
+    fetch_cfg = bigquery.QueryJobConfig(
         query_parameters=[
-            bigquery.ArrayQueryParameter(
-                "review_ids", "STRING", review_ids
-            )
+            bigquery.ArrayQueryParameter("review_ids", "STRING", review_ids)
         ]
     )
-
-    review_rows = bq_client.query(
-        review_query,
-        job_config=job_config
-    ).result()
-
-    review_lookup = {
-        row.review_id: row.comment
-        for row in review_rows
-    }
-
-    results = []
-
-    for item in selected:
-        review_text = review_lookup.get(item["review_id"])
-
-        if review_text:
-            results.append({
-                "review_id": item["review_id"],
-                "review": review_text,
-                "similarity": round(item["similarity"], 4)
-            })
-
-    return results
-
-
-def build_context(reviews):
-    """Prepare retrieved reviews for Gemini."""
-
+    reviews = list(bq.query(sql_reviews, job_config=fetch_cfg))
     if not reviews:
-        return "No relevant customer reviews were found."
+        return "I couldn't find any matching review details.", []
 
-    context = []
-
-    for index, item in enumerate(reviews, start=1):
-        context.append(
-            f"Review {index}: {item['review']}"
-        )
-
-    return "\n".join(context)
-
-
-def generate_answer(question, context):
-    """Generate an answer grounded in retrieved reviews."""
-
-    prompt = f"""
-You are an AI customer feedback analyst for a food delivery platform.
-
-Answer the user's question using ONLY the customer reviews
-provided below.
-
-Instructions:
-- Identify relevant customer feedback.
-- Look for recurring complaints and positive experiences.
-- Do not invent statistics or customer opinions.
-- If the reviews do not contain enough information, say so.
-- Explain your findings clearly and concisely.
-
-CUSTOMER REVIEWS:
-{context}
-
-USER QUESTION:
-{question}
-
-ANSWER:
-"""
-
-    response = gemini_client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.2
-        )
+    context = "\n".join(
+        f"[{r.review_id}] ({r.city}, {r.rating} stars) {r.review_text}"
+        for r in reviews
     )
-
-    return response.text or "Unable to generate an answer."
-
-
-def answer_review_question(question):
-    """Complete RAG pipeline."""
-
-    reviews = retrieve_reviews(question)
-
-    context = build_context(reviews)
-
-    answer = generate_answer(question, context)
-
-    return {
-        "method": "RAG",
-        "question": question,
-        "answer": answer,
-        "sources": reviews
-    }
-
-def ask_reviews(question):
-    """Public entry point for asking questions about customer reviews."""
-    return answer_review_question(question)
-
-
-if __name__ == "__main__":
-    question = input("Ask a question about customer reviews: ")
-
-    result = answer_review_question(question)
-
-    print("\nANSWER:")
-    print(result["answer"])
-
-    print("\nSOURCE REVIEWS:")
-
-    for source in result["sources"]:
-        print(
-            f"\nReview ID: {source['review_id']}"
-            f"\nSimilarity: {source['similarity']}"
-            f"\nReview: {source['review']}"
-        )
+    prompt = (
+        "Answer the question using ONLY the customer reviews below. "
+        "Cite the review IDs you used in square brackets. If the "
+        "reviews don't answer the question, say so.\n\n"
+        f"Question: {question}\n\nReviews:\n{context}"
+    )
+    answer = (
+        ai.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(temperature=0.2),
+        ).text
+        or "Unable to generate an answer."
+    )
+    return answer, reviews

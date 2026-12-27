@@ -90,11 +90,14 @@ def restaurant_view(bq, dates):
         st.dataframe(top, hide_index=True)
     with right:
         st.caption("Latest reviews (most restaurants have only 1-3)")
-        reviews = lookup(bq, f"""
-            SELECT review_date, rating, review_text, sentiment, topic
-            FROM `{D}.mart_review_insights` WHERE restaurant_id = @rid
-            ORDER BY review_date DESC LIMIT 10""", rid=rid)
-        st.dataframe(reviews, hide_index=True)
+        try:
+            reviews = lookup(bq, f"""
+                SELECT review_date, rating, review_text, sentiment, topic
+                FROM `{D}.mart_review_insights` WHERE restaurant_id = @rid
+                ORDER BY review_date DESC LIMIT 10""", rid=rid)
+            st.dataframe(reviews, hide_index=True)
+        except Exception:
+            st.info("Review insights table is not available yet.")
 
 
 
@@ -223,14 +226,17 @@ def render(bq):
         st.line_chart(cohorts, x="months_since_first", y="retention")
     with right:
         st.subheader("Review mood by topic")
-        mood = run(bq, f"""
-            SELECT topic, sentiment, COUNT(*) AS reviews
-            FROM `{D}.mart_review_insights`
-            WHERE is_tagged
-              AND review_date BETWEEN @start AND @end
-              AND (ARRAY_LENGTH(@cities) = 0 OR city IN UNNEST(@cities))
-            GROUP BY topic, sentiment""", **f)
-        if len(mood):
-            st.bar_chart(mood.pivot(index="topic", columns="sentiment",
-                                    values="reviews").fillna(0))
+        try:
+            mood = run(bq, f"""
+                SELECT topic, sentiment, COUNT(*) AS reviews
+                FROM `{D}.mart_review_insights`
+                WHERE is_tagged
+                  AND review_date BETWEEN @start AND @end
+                  AND (ARRAY_LENGTH(@cities) = 0 OR city IN UNNEST(@cities))
+                GROUP BY topic, sentiment""", **f)
+            if len(mood):
+                st.bar_chart(mood.pivot(index="topic", columns="sentiment",
+                                        values="reviews").fillna(0))
+        except Exception:
+            st.info("Review insights table is not available yet.")
     restaurant_view(bq, dates)
