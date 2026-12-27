@@ -273,6 +273,15 @@ def answer_data_question(question):
         "results": results
     }
 
+def answer_numbers(question):
+    """Answer numerical business questions using BigQuery."""
+
+    result = answer_data_question(question)
+
+    result["method"] = "ANSWER_NUMBERS"
+
+    return result
+
 
 if __name__ == "__main__":
 
