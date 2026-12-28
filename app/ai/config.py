@@ -12,5 +12,6 @@ BQ_LOCATION = os.getenv("BQ_LOCATION") or os.getenv("GCP_LOCATION") or "asia-sou
 VERTEX_LOCATION = os.getenv("VERTEX_LOCATION") or os.getenv("GOOGLE_CLOUD_LOCATION") or "global"
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
+EMBEDDING_LOCATION = os.getenv("EMBEDDING_LOCATION", "asia-south1")
 EMBEDDING_DIMENSION = 768
 MAX_BYTES_BILLED = 1_000_000_000
