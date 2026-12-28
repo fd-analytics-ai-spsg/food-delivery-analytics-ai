@@ -15,3 +15,5 @@ sources:
     tables:
       - name: review_tags        # Gemini sentiment and topic (Phil)
       - name: nlp_predictions    # our NLP model's predictions (Gouri)
+      - name: review_embeddings   # Existing per-review vectors; reused, not regenerated
+      - name: review_text_embeddings_compact # One validated vector per exact cleaned review text

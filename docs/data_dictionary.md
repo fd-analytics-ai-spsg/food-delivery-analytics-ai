@@ -242,3 +242,33 @@ One row per review, with its AI tags. Rows: _to add_ (300,000 reviews in the dat
 | `review_text_embeddings` | Phil | One distinct review text | `review_text`, `embedding`, `status` |
 
 Owners, please correct any column that changed during the build.
+
+### Ask integration schema reconciliation
+
+The current dbt source for `mart_restaurant_monthly` uses
+`month_start`, `total_orders`, `total_gmv`, `average_customer_rating`,
+`average_delivery_time_min` and `on_time_delivery_rate` (not
+`order_month`, `orders`, `gmv`, `rating_sum` or `delivery_minutes`).
+Use sums for additive metrics, and the order fact for exact multi-month delivery
+and rating averages. The original descriptive rows above describe the intended
+business metrics, not necessarily their physical column names.
+
+The current `mart_item_sales` model has grain restaurant × dish × month and
+uses `month_start`, `total_orders`, `total_quantity_sold`,
+`total_item_revenue` and `average_selling_price`. Aggregate quantity/revenue
+across months when ranking dishes across the entire period.
+
+`mart_review_insights` uses the order's restaurant and customer context, plus
+the original review date, Gemini tags and independent NLP sentiment. This model
+also includes `order_date`, `gemini_model`, `tagged_at` and `nlp_model_name`.
+
+`mart_review_search_embeddings` is one vector per distinct cleaned review
+text, built from `fd_ai.review_text_embeddings_compact`. The compact source
+contains review_text, embedding (768 FLOAT64 values), model, embedded_at and
+source (legacy or generated). It reuses valid original vectors from
+`fd_ai.review_embeddings` and fills only uncovered unique texts; the original
+per-review table is unchanged. The live audit showed 9,350 legacy embedded
+review IDs but only one distinct text, so 293 additional distinct embeddings
+are required. The website
+uses this compact table with BigQuery vector search and retrieves one source
+review per distinct text within the requested scope.

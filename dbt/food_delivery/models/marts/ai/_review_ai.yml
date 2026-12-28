@@ -1,0 +1,56 @@
+version: 2
+models:
+  - name: mart_review_insights
+    description: "One row per review with Gemini tags, NLP sentiment, and order-authoritative restaurant and delivery details. Simulated data. Rating and review date come from the review."
+    columns:
+      - name: review_id
+        description: "Unique review ID"
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: "Order link; restaurant and customer context comes from this order"
+        data_tests: [not_null]
+      - name: restaurant_id
+        description: "Restaurant from fct_orders, not the raw review"
+        data_tests: [not_null]
+      - name: restaurant_name
+        description: "Restaurant name from dim_restaurants"
+      - name: review_date
+        description: "Date supplied on the simulated review"
+      - name: order_date
+        description: "Date of the associated order"
+      - name: review_text
+        description: "Cleaned customer review comment"
+        data_tests: [not_null]
+      - name: sentiment
+        description: "Gemini sentiment prediction"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['positive', 'neutral', 'negative']
+      - name: topic
+        description: "Gemini primary topic; known low topic agreement with human labels"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['food quality', 'delivery', 'pricing', 'service', 'packaging', 'other']
+      - name: is_tagged
+        description: "True if both Gemini labels are valid"
+        data_tests: [not_null]
+      - name: model_sentiment
+        description: "Separate NLP model prediction"
+      - name: delivery_time_min
+        description: "Delivery minutes from the order"
+      - name: is_on_time
+        description: "Delivered within 45 minutes; null for non-delivered orders"
+  - name: mart_review_search_embeddings
+    description: "One 768-dimensional vector per unique review text, reusing existing vectors and generating only missing distinct-text vectors"
+    columns:
+      - name: review_text
+        data_tests: [unique, not_null]
+      - name: model
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['gemini-embedding-001']
+      - name: embedding
+        data_tests: [not_null]
