@@ -14,9 +14,11 @@ source dbt/.venv/bin/activate
 deactivate
 
 
-echo "3/5 Gemini: tag new reviews"
+echo "3/5 Gemini: tag 294 unique cleaned texts and publish per-review tags"
 source .venv-ai/bin/activate
-python src/tag_reviews.py --limit 1000000
+python run_capstone.py preflight
+python run_capstone.py tag --apply
+python run_capstone.py publish --apply
 
 
 echo "4/5 NLP model: score all reviews"

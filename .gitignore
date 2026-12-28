@@ -40,3 +40,6 @@ logs/
 # IDE
 .vscode/
 .idea/
+
+# Sanitized configuration template
+!.env.example

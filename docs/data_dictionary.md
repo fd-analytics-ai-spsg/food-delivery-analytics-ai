@@ -235,7 +235,8 @@ One row per review, with its AI tags. Rows: _to add_ (300,000 reviews in the dat
 
 | Table | Owner | One row is | Main columns |
 |---|---|---|---|
-| `review_tags` | Phil | One tagged review | `review_id`, `sentiment`, `topic`, model name and time |
+| `review_tags` | Phil | One tagged review (300,000 rows) | `review_id` (INT64, from staging), `sentiment`, `topic`, `model`, `tagged_at` |
+| `review_text_tags` | Phil | One of 294 unique cleaned review texts | `review_text`, `sentiment`, `topic`, `model`, `tagged_at` |
 | `nlp_predictions` | Gouri | One review | `review_id`, `predicted_label`, `model_name` |
 | `hand_labels` | Phil (labelled by all 4) | One of the 294 review texts | `text_id`, `comment`, `reviews` (how many reviews use the text), `labeller`, `sentiment`, `topic`, `notes` |
 | `review_text_embeddings` | Phil | One distinct review text | `review_text`, `embedding`, `status` |

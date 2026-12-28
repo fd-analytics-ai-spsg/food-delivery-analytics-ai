@@ -51,3 +51,6 @@ gcloud run deploy fd-web \
   --set-env-vars=GCP_PROJECT=$P,GCP_LOCATION=asia-south1 \
   --min-instances=0 --max-instances=3 --memory=1Gi \
   --session-affinity --allow-unauthenticated
+## Review classification and evaluation (Phil)
+
+Follow [docs/REVIEW_CLASSIFICATION.md](docs/REVIEW_CLASSIFICATION.md) for the revised 294-unique-text Gemini workflow, hand label upload, BigQuery accuracy and macro F1 evaluation. Use `python run_capstone.py --help` for the dedicated runner.
