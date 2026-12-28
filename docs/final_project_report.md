@@ -152,14 +152,14 @@ A TF-IDF \+ logistic regression model trained on rating labels (1–2 negative, 
 
 | Measure | Gemini | TF-IDF \+ logistic regression |
 | :---- | :---- | :---- |
-| Accuracy on the 294 hand labels | 99.66% (293 of 294\) | **\[TO FILL – Gouri\]** |
-| Macro-F1 on the 294 hand labels | 99.77% | **\[TO FILL – Gouri\]** |
-| Macro-F1 in the 4 cross-validation rounds | n/a | **\[TO FILL – Gouri\]** |
-| Neutral texts right in the 4 rounds (of 4\) | n/a | **\[TO FILL – Gouri\]** |
+| Accuracy on the 294 hand labels | 99.66% (293 of 294\) | 99.3% (292 of 294, 4-round CV\) |
+| Macro-F1 on the 294 hand labels | 99.77% | 88.7% (4-round CV\) |
+| Macro-F1 in the 4 cross-validation rounds | n/a | 88.7% |
+| Neutral texts right in the 4 rounds (of 4\) | n/a | 2 of 4 |
 | Cost for all reviews | **\[TO FILL – Phil\]** | About zero (runs in Colab) |
-| Speed (reviews per second) | **\[TO FILL – Phil\]** | **\[TO FILL – Gouri\]** |
+| Speed (reviews per second) | **\[TO FILL – Phil\]** | 4 training rounds in 0.3 s (~980 texts/s) |
 
-**\[TO FILL – Gouri: 2–3 sentences on what the comparison shows\]** Both models are helped by the simulated data: the 294 texts are short and clear. The neutral class has only 4 examples, so macro-F1 (which weighs every class equally) is the fairest single score. Gemini's topic tags were much weaker: 43.5% accuracy (macro-F1 40.8%) against our topic labels. Most texts are two sentences about different things, but each review gets one topic: on the 30 one-sentence texts topic accuracy was 83%, on the 264 two-sentence texts 39%. In 75 of the 132 pairs of texts that hold the same two sentences in reverse order, our own labels picked different topics, so the topic labels themselves are ambiguous.
+Gemini achieved slightly higher accuracy (99.66% vs. 99.3%) and a higher macro-F1 (99.77% vs. 88.7%) on the 294 hand-labelled texts, primarily because TF-IDF + logistic regression missed 2 of the 4 neutral examples while getting all 145 positive and 145 negative reviews right. However, TF-IDF + logistic regression trained across 4 cross-validation rounds in just 0.3 s at virtually zero cost, making it a fast, free alternative for bulk sentiment scoring when topic tags are not needed. Both models are helped by the simulated data: the 294 texts are short and clear. The neutral class has only 4 examples, so macro-F1 (which weighs every class equally) is the fairest single score. Gemini's topic tags were much weaker: 43.5% accuracy (macro-F1 40.8%) against our topic labels. Most texts are two sentences about different things, but each review gets one topic: on the 30 one-sentence texts topic accuracy was 83%, on the 264 two-sentence texts 39%. In 75 of the 132 pairs of texts that hold the same two sentences in reverse order, our own labels picked different topics, so the topic labels themselves are ambiguous.
 
 ## 9.2 RQ2: the AI assistant
 
