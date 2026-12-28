@@ -1,48 +1,125 @@
-# FD Analytics & AI Capstone
+# Food Delivery Analytics & AI Platform
 
-End-to-end data pipeline, BigQuery warehouse (`fd_raw`, `fd_staging`, `fd_marts`, `fd_ai`), and Vertex AI (Gemini) analytics platform built on Google Cloud (`asia-south1`).
+End-to-end data warehouse, dbt transformation pipeline, Vertex AI (Gemini + embeddings + scikit-learn NLP), and Streamlit analytics web app built on Google Cloud (`asia-south1`) for the TalentSprint Work-Study Program Capstone.
+
+- **Live Website:** `https://https://fd-web-530666705526.asia-south1.run.app/` *(password-protected via Secret Manager; get your exact URL with `gcloud run services describe fd-web --region=asia-south1 --format="value(status.url)"`)*
+
+> [!NOTE]
+> **Simulated Data Notice:** All order transactions (10M orders), customer profiles (100K users), and customer reviews (300K reviews across 294 distinct texts) are **simulated data**. Restaurant and menu listings are sourced from static Swiggy catalog data.
+
+---
+
+## Database & Platform Architecture
+
+```text
++-----------------------------------+
+|       Google Cloud Storage        |
+| gs://fd-analytics-ai-spsg-data/   |
+|             fd_raw/               |
++-----------------+-----------------+
+                  |
+                  v
++-----------------------------------+
+|          fd_raw (Bronze)          |
+|  7 raw text tables: orders,       |
+|  order_items, reviews, users,     |
+|  restaurants, menu, food          |
++-----------------+-----------------+
+                  |
+                  v
++-----------------------------------+
+|        fd_staging (Silver)        |
+|  7 cleaned dbt views: stg_orders, |
+|  stg_order_items, stg_reviews,    |
+|  stg_users, stg_restaurants,      |
+|  stg_menu_items, stg_food         |
++--------+-----------------+--------+
+         |                 |
+         v                 v
++----------------+  +---------------+
+| fd_marts (Gold)|  | fd_ai (AI/ML) |
+| - fct_orders   |  | - review_tags |
+| - dim_users    |  | - review_     |
+| - dim_restaur. |  |   embeddings  |
+| - dim_menu_it. |  | - nlp_        |
+| - dim_date     |  |   predictions |
+| - mart_* (7)   |  | - hand_labels |
++--------+-------+  +-------+-------+
+         |                  |
+         +--------+---------+
+                  |
+                  v
++-----------------------------------+
+|   Streamlit Web App (Cloud Run)   |
+|   fd-web: Dashboard + Ask AI      |
+|   (Router, Text-to-SQL, RAG)      |
++-----------------------------------+
+```
+
+### BigQuery Datasets & Key Tables
+
+| Dataset | Layer | Tables / Views | Purpose |
+| :--- | :--- | :--- | :--- |
+| `fd_raw` | Bronze | `orders`, `order_items`, `reviews`, `users`, `restaurants`, `menu`, `food` | Raw CSVs stored as text so loads never fail |
+| `fd_staging` | Silver | `stg_orders`, `stg_order_items`, `stg_reviews`, `stg_users`, `stg_restaurants`, `stg_menu_items`, `stg_food` | Type-cast, deduplicated, and cleaned dbt views |
+| `fd_marts` | Gold (Star Schema) | `fct_orders` (10M), `dim_users` (100K), `dim_restaurants` (148.5K), `dim_menu_items` (1.06M), `dim_date` (1,096 days) | Partitioned & clustered core warehouse tables |
+| `fd_marts` | Gold (Summary Marts) | `mart_daily_gmv`, `mart_delivery_sla`, `mart_cancellations`, `mart_user_cohorts`, `mart_restaurant_monthly`, `mart_item_sales`, `mart_review_insights` | Pre-aggregated counts/sums powering Dashboard & Text-to-SQL |
+| `fd_ai` | AI & ML | `review_tags`, `review_embeddings`, `nlp_predictions`, `hand_labels` | Gemini tags, 768-dim embeddings, TF-IDF + LR predictions, 294 hand labels |
+
+---
 
 ## Repository Structure
-- `src/` — Application and data ingestion pipeline code
-- `sql/` — BigQuery DDL, transformations, and `fd_ai` model queries
-- `notebooks/` — Exploratory analysis and Vertex AI prototyping
-- `docs/` — Architecture diagrams and capstone documentation
 
-## Team Guidelines
-- Never commit `.env` files, service account JSON keys, or raw datasets.
-- All changes to `main` must go through a feature branch and Pull Request.
+- `app/` — Streamlit web app (`streamlit_app.py`, `dashboard.py`, `ask.py`), AI modules (`ai/router.py`, `ai/text_to_sql.py`, `ai/rag.py`), `Dockerfile`, and `requirements.txt`
+- `dbt/food_delivery/` — dbt BigQuery project (staging views, marts, schema descriptions, and data quality tests)
+- `src/` — Python AI & embedding scripts (`tag_reviews.py`, `create-review-embeddings`, `test_ai_models.py`)
+- `scripts/` — Raw load and end-to-end pipeline scripts (`load_raw.sh`, `run_pipeline.sh`)
+- `SQL/` — BigQuery raw table DDL (`raw_tables.sql`)
+- `notebooks/` — Exploratory analysis and ML model training notebooks
+- `docs/` — Project report, data dictionary, metric definitions, and evaluation results
 
+---
 
-## One - Time Project Setup  
-SA=SA_APP
+## Execution Steps (Running the App)
 
-P=fd-analytics-ai-spsg26
+### Option 1: Run Locally
+1. **Create/activate a Python 3.11+ virtual environment and install app dependencies:**
+   ```bash
+   pip install -r app/requirements.txt
+   ```
+2. **Authenticate with Google Cloud Application Default Credentials:**
+   ```bash
+   gcloud auth application-default login
+   gcloud config set project fd-analytics-ai-spsg26
+   ```
+3. **Set environment variables and launch Streamlit:**
+   ```bash
+   # Bash / Cloud Shell
+   export GCP_PROJECT=fd-analytics-ai-spsg26
+   export GCP_LOCATION=asia-south1
+   export APP_PASSWORD="your-password"
+   streamlit run app/streamlit_app.py
+   ```
+   ```powershell
+   # PowerShell (Windows)
+   $env:GCP_PROJECT = "fd-analytics-ai-spsg26"
+   $env:GCP_LOCATION = "asia-south1"
+   $env:APP_PASSWORD = "your-password"
+   .venv\Scripts\streamlit.exe run app/streamlit_app.py
+   ```
 
+### Option 2: Build & Deploy to Cloud Run
+Run from the repository root in Cloud Shell (`SA` = read-only app service account with `roles/bigquery.jobUser`, `roles/aiplatform.user`, `roles/secretmanager.secretAccessor` on `app-password`, and `roles/bigquery.dataViewer` on `fd_marts` and `fd_ai`):
 
-# 1) Where the website's package is stored (once)
-gcloud artifacts repositories create fd-apps \
-  --repository-format=docker --location=asia-south1
+```bash
+export P=fd-analytics-ai-spsg26
+export SA="YOUR_SA_APP_EMAIL"
 
-
-# 2) Password in Secret Manager (once), readable only by the app account
-printf 'CHOOSE_A_PASSWORD' | gcloud secrets create app-password --data-file=-
-gcloud secrets add-iam-policy-binding app-password \
-  --member="serviceAccount:$SA" --role="roles/secretmanager.secretAccessor"
-
-
-# 3) The app account may run queries and call Gemini
-gcloud projects add-iam-policy-binding $P \
-  --member="serviceAccount:$SA" --role="roles/bigquery.jobUser"
-gcloud projects add-iam-policy-binding $P \
-  --member="serviceAccount:$SA" --role="roles/aiplatform.user"
-
-
-# 4) Build the package (rerun with v2, v3... after each change)
+# Build the container image (increment tag v1 -> v2, v3... on updates)
 gcloud builds submit app \
   --tag asia-south1-docker.pkg.dev/$P/fd-apps/fd-web:v1
 
-
-# 5) Deploy
+# Deploy to Cloud Run
 gcloud run deploy fd-web \
   --image=asia-south1-docker.pkg.dev/$P/fd-apps/fd-web:v1 \
   --region=asia-south1 \
@@ -51,10 +128,30 @@ gcloud run deploy fd-web \
   --set-env-vars=GCP_PROJECT=$P,GCP_LOCATION=asia-south1 \
   --min-instances=0 --max-instances=3 --memory=1Gi \
   --session-affinity --allow-unauthenticated
-## Review classification and evaluation (Phil)
+```
 
-Follow [docs/REVIEW_CLASSIFICATION.md](docs/REVIEW_CLASSIFICATION.md) for the revised 294-unique-text Gemini workflow, hand label upload, BigQuery accuracy and macro F1 evaluation. Use `python run_capstone.py --help` for the dedicated runner.
+---
 
-## Review insights and Ask integration
+## Documentation
 
-See [docs/ASK_PHASE_2.md](docs/ASK_PHASE_2.md) for the review mart build, Ask application validation, tracker reconciliation and evaluation instructions.
+All project documentation is stored in [`docs/`](docs/):
+- **[Final Project Report](docs/final_project_report.md)** — Full capstone report covering architecture, star schema, AI/ML results, and evaluation
+- **[High Level Implementation Plan](docs/High%20Level%20Implementation%20Plan.pdf)** & **[Project Proposal](docs/Food%20Delivery%20Analytics%20&%20AI%20Platform%20-%20Proposal.pdf)**
+- **[Dataset Guide](docs/Food%20Delivery%20Dataset%20Guide.pdf)**, **[Data Dictionary](docs/data_dictionary.md)**, **[Column Names](docs/column_names.md)**, & **[Metric Definitions](docs/metric_definitions.md)**
+- **[Review Classification](docs/REVIEW_CLASSIFICATION.md)**, **[Review Evaluation Results](docs/REVIEW_EVALUATION_RESULTS.md)**, & **[Ask Phase 2](docs/ASK_PHASE_2.md)**
+- **[dbt Test Results](docs/dbt_test_results.txt)** & **[25 Test Questions Evaluation Suite](docs/ask_evaluation_suite.json)**
+
+---
+
+## Team Members
+
+- **Sourav** — GCP setup, Cloud Run deployment, Ask page shell, pipeline orchestration, audit tests, documentation
+- **Suchita** — BigQuery raw/staging/core marts (`fct_orders`, dimensions, GMV/SLA/cancellations/cohorts), metric definitions, dbt docs
+- **Phil** — Vertex AI review tagging, review embeddings, RAG, Text-to-SQL safety layer, query router, restaurant/item marts
+- **Gouri** — Dataset cleaning, Streamlit Dashboard & charts, TF-IDF + Logistic Regression NLP model, test suite & presentation slides
+
+---
+
+## Team Guidelines
+- Never commit `.env` files, service account JSON keys, or raw datasets.
+- All changes to `main` should go through a feature branch and Pull Request.
