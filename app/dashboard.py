@@ -118,7 +118,9 @@ def render(bq):
     cities = run(bq, f"SELECT DISTINCT city FROM `{D}.dim_restaurants` "
                      "WHERE city IS NOT NULL ORDER BY city").city.tolist()
     cuisines = run(bq, f"SELECT DISTINCT main_cuisine FROM `{D}.dim_restaurants` "
-                       "WHERE main_cuisine IS NOT NULL ORDER BY 1").main_cuisine.tolist()
+                       "WHERE main_cuisine IS NOT NULL "
+                       "AND main_cuisine != '8:15 To 11:30 Pm' "
+                       "ORDER BY 1").main_cuisine.tolist()
 
 
     c1, c2, c3 = st.columns(3)
