@@ -8,8 +8,8 @@ from google.cloud import bigquery
 from ai.config import PROJECT_ID
 D = f"{PROJECT_ID}.fd_marts"
 FILTERS = """order_date BETWEEN @start AND @end
-  AND (ARRAY_LENGTH(@cities) = 0 OR city IN UNNEST(@cities))"""
-CUISINE = "AND (ARRAY_LENGTH(@cuisines) = 0 OR main_cuisine IN UNNEST(@cuisines))"
+  AND (IFNULL(ARRAY_LENGTH(@cities), 0) = 0 OR city IN UNNEST(@cities))"""
+CUISINE = "AND (IFNULL(ARRAY_LENGTH(@cuisines), 0) = 0 OR main_cuisine IN UNNEST(@cuisines))"
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -245,7 +245,7 @@ def render(bq):
                 FROM `{D}.mart_review_insights`
                 WHERE is_tagged
                   AND review_date BETWEEN @start AND @end
-                  AND (ARRAY_LENGTH(@cities) = 0 OR city IN UNNEST(@cities))
+                  AND (IFNULL(ARRAY_LENGTH(@cities, 0)) = 0 OR city IN UNNEST(@cities))
                 GROUP BY topic, sentiment""", **f)
             if len(mood):
                 st.bar_chart(mood.pivot(index="topic", columns="sentiment",
