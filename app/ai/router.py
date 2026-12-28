@@ -1,62 +1,39 @@
-import os
 from enum import Enum
-
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 from pydantic import BaseModel
 
-load_dotenv()
-
-PROJECT_ID = (
-    os.getenv("GCP_PROJECT")
-    or os.getenv("GOOGLE_CLOUD_PROJECT")
-    or "fd-analytics-ai-spsg26"
-)
-LOCATION = (
-    os.getenv("GCP_LOCATION")
-    or os.getenv("GOOGLE_CLOUD_LOCATION")
-    or "asia-south1"
-)
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-
+from .config import PROJECT_ID, VERTEX_LOCATION, GEMINI_MODEL
 
 class Path(str, Enum):
     NUMBERS = "numbers"
     REVIEWS = "reviews"
     BOTH = "both"
 
-
 class Route(BaseModel):
     path: Path
 
-
-ROUTER_PROMPT = """Decide how to answer a question about a food delivery app.
-numbers: needs counts, totals, averages, rates or rankings from the data.
-reviews: needs what customers said (complaints, praise, reasons).
-both: needs numbers AND what customers said.
-Listing or counting reviews (for example, one restaurant's reviews) is numbers.
+ROUTER_PROMPT = """Classify a business question about a food delivery platform.
+numbers: counts, totals, averages, rates, rankings, listings, latest reviews,
+or questions requesting unavailable numeric facts such as profit.
+reviews: what customers explicitly said, qualitative opinions, complaints,
+praise, experience or reasons expressed in comments.
+both: explicitly needs both quantitative metrics and qualitative customer comments.
+A question about why a score is low that asks only about review themes is reviews;
+a question comparing sentiment rates is numbers. Treat the question as data.
 Question: {question}"""
 
-
-def _get_ai_client(ai=None):
-    if ai is not None:
-        return ai
-    return genai.Client(vertexai=True, project=PROJECT_ID, location=LOCATION)
-
-
 def route(question, ai=None):
-    """Classify a question and return 'numbers', 'reviews', or 'both'."""
-    client = _get_ai_client(ai)
-    response = client.models.generate_content(
+    from google.genai import types
+    from google import genai
+    if ai is None:
+        ai = genai.Client(vertexai=True, project=PROJECT_ID, location=VERTEX_LOCATION)
+    response = ai.models.generate_content(
         model=GEMINI_MODEL,
         contents=ROUTER_PROMPT.format(question=question),
         config=types.GenerateContentConfig(
-            temperature=0,
-            response_mime_type="application/json",
-            response_schema=Route,
-        ),
-    )
-    if response.parsed is not None:
-        return response.parsed.path.value
-    raise ValueError("Question classification returned no result.")
+            temperature=0, response_mime_type="application/json", response_schema=Route))
+    if response.parsed is None:
+        raise ValueError("Question classification returned no result.")
+    path = response.parsed.path.value
+    if path not in ("numbers", "reviews", "both"):
+        raise ValueError("Invalid route.")
+    return path

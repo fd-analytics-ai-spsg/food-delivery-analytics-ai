@@ -54,3 +54,7 @@ gcloud run deploy fd-web \
 ## Review classification and evaluation (Phil)
 
 Follow [docs/REVIEW_CLASSIFICATION.md](docs/REVIEW_CLASSIFICATION.md) for the revised 294-unique-text Gemini workflow, hand label upload, BigQuery accuracy and macro F1 evaluation. Use `python run_capstone.py --help` for the dedicated runner.
+
+## Review insights and Ask integration
+
+See [docs/ASK_PHASE_2.md](docs/ASK_PHASE_2.md) for the review mart build, Ask application validation, tracker reconciliation and evaluation instructions.

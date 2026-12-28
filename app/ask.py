@@ -1,50 +1,50 @@
 import streamlit as st
 
+from ai.answer_service import answer_question
 
-from ai.rag import ask_reviews
-from ai.router import route
-from ai.text_to_sql import answer_numbers
+
+def show_answer(answer):
+    if answer.numbers:
+        st.markdown(answer.numbers)
+        if answer.sql:
+            with st.expander("How this was calculated"):
+                st.markdown(answer.explanation)
+                st.code(answer.sql, language="sql")
+            if answer.dataframe is not None and not answer.dataframe.empty:
+                st.dataframe(answer.dataframe, hide_index=True)
+    if answer.review_answer:
+        st.markdown(answer.review_answer)
+        if answer.reviews:
+            with st.expander("Reviews used"):
+                st.dataframe([dict(r.items()) for r in answer.reviews], hide_index=True)
+    for error in answer.errors:
+        st.warning(error)
+    st.caption(f"Answered from: {answer.path}")
 
 
 def render(bq, ai):
-    with st.expander("Advanced: choose the answer source"):   # closed; Auto by default
-        mode = st.radio("Answer from", ["Auto", "Numbers", "Reviews"],
-                        horizontal=True)
-    st.session_state.setdefault("chat", [])
-    for message in st.session_state.chat:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-
-
-    question = st.chat_input("Ask about sales, deliveries or reviews")
-    if not question:
+    with st.expander("Advanced: choose the answer source"):
+        mode = st.radio("Answer from", ["Auto", "Numbers", "Reviews", "Both"], horizontal=True)
+    # History stores the complete answer including evidence rather than losing
+    # SQL and citations on rerun. Use a new state key for the revised structure.
+    st.session_state.setdefault("ask_history_v2", [])
+    history = st.session_state.ask_history_v2
+    if st.button("Clear conversation"):
+        history.clear()
+        st.rerun()
+    for message in history:
+        with st.chat_message("user"):
+            st.markdown(message["question"])
+        with st.chat_message("assistant"):
+            show_answer(message["answer"])
+    question = st.chat_input("Ask about sales, deliveries or reviews", max_chars=2000)
+    if not question or not question.strip():
         return
-    st.session_state.chat.append({"role": "user", "content": question})
+    question = question.strip()
     with st.chat_message("user"):
         st.markdown(question)
-
-
-    path = route(question, ai) if mode == "Auto" else mode.lower()
-    parts = []
     with st.chat_message("assistant"):
-        if path in ("numbers", "both"):
-            try:
-                summary, explanation, sql, df = answer_numbers(question, bq, ai)
-                st.markdown(summary)
-                with st.expander("How this was calculated"):   # closed until clicked
-                    st.markdown(explanation)
-                    st.code(sql, language="sql")
-                st.dataframe(df, hide_index=True)
-                parts.append(summary)
-            except ValueError as err:          # blocked by the safety checks
-                st.warning(f"I can't run that: {err}")
-                parts.append(f"Blocked: {err}")
-        if path in ("reviews", "both"):
-            answer, reviews = ask_reviews(question, bq, ai)
-            st.markdown(answer)
-            with st.expander("Reviews used"):
-                st.dataframe([dict(r.items()) for r in reviews], hide_index=True)
-            parts.append(answer)
-        st.caption(f"Answered from: {path}")
-    st.session_state.chat.append({"role": "assistant",
-                                  "content": "\n\n".join(parts)})
+        with st.spinner("Checking the data and reviews..."):
+            answer = answer_question(question, bq, ai, mode)
+        show_answer(answer)
+    history.append({"question": question, "answer": answer})

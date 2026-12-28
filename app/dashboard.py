@@ -5,7 +5,8 @@ import streamlit as st
 from google.cloud import bigquery
 
 
-D = "fd-analytics-ai-spsg26.fd_marts"
+from ai.config import PROJECT_ID
+D = f"{PROJECT_ID}.fd_marts"
 FILTERS = """order_date BETWEEN @start AND @end
   AND (ARRAY_LENGTH(@cities) = 0 OR city IN UNNEST(@cities))"""
 CUISINE = "AND (ARRAY_LENGTH(@cuisines) = 0 OR main_cuisine IN UNNEST(@cuisines))"
@@ -59,16 +60,27 @@ def restaurant_view(bq, dates):
 
     # This restaurant next to the average restaurant in its city
     cards = lookup(bq, f"""
-        SELECT IF(restaurant_id = @rid, 'This restaurant', 'City average') AS who,
-               CAST(SAFE_DIVIDE(SUM(gmv), COUNT(DISTINCT restaurant_id)) AS FLOAT64) AS gmv,
-               CAST(SAFE_DIVIDE(SUM(gmv), SUM(delivered_orders)) AS FLOAT64) AS aov,
-               SAFE_DIVIDE(SUM(cancelled_orders), SUM(orders)) AS cancellation_rate,
-               SAFE_DIVIDE(SUM(on_time_orders), SUM(delivered_orders)) AS on_time,
-               SAFE_DIVIDE(SUM(rating_sum), SUM(rated_orders)) AS avg_rating
-        FROM `{D}.mart_restaurant_monthly`
-        WHERE city = @city
-          AND order_month BETWEEN DATE_TRUNC(@start, MONTH) AND @end
-        GROUP BY who""", rid=rid, city=city, start=dates[0], end=dates[1])
+        WITH monthly AS (
+            SELECT IF(restaurant_id = @rid, 'This restaurant', 'City average') AS who,
+                   CAST(SAFE_DIVIDE(SUM(total_gmv), COUNT(DISTINCT restaurant_id)) AS FLOAT64) AS gmv,
+                   CAST(SAFE_DIVIDE(SUM(total_gmv), SUM(delivered_orders)) AS FLOAT64) AS aov,
+                   SAFE_DIVIDE(SUM(cancelled_orders), SUM(total_orders)) AS cancellation_rate,
+                   SAFE_DIVIDE(SUM(on_time_orders), SUM(delivered_orders)) AS on_time
+            FROM `{D}.mart_restaurant_monthly`
+            WHERE city = @city
+              AND month_start BETWEEN DATE_TRUNC(@start, MONTH) AND DATE_TRUNC(@end, MONTH)
+            GROUP BY who
+        ), ratings AS (
+            SELECT IF(restaurant_id = @rid, 'This restaurant', 'City average') AS who,
+                   AVG(customer_rating) AS avg_rating
+            FROM `{D}.fct_orders`
+            WHERE city = @city AND is_delivered
+              AND order_date BETWEEN DATE_TRUNC(@start, MONTH) AND LAST_DAY(@end, MONTH)
+            GROUP BY who
+        )
+        SELECT monthly.*, ratings.avg_rating
+        FROM monthly LEFT JOIN ratings USING (who)""", rid=rid, city=city, start=dates[0], end=dates[1])
+    st.caption("Restaurant comparison uses complete selected calendar months.")
     formats = {"gmv": "{:,.0f}", "aov": "{:,.0f}", "cancellation_rate": "{:.1%}",
                "on_time": "{:.1%}", "avg_rating": "{:.2f}"}
     for col, pattern in formats.items():
@@ -83,9 +95,10 @@ def restaurant_view(bq, dates):
     with left:
         st.caption("Top 5 dishes (all time, delivered orders)")
         top = lookup(bq, f"""
-            SELECT food_name AS dish, units_sold,
-                   CAST(item_sales AS FLOAT64) AS sales_inr
+            SELECT food_name AS dish, SUM(total_quantity_sold) AS units_sold,
+                   CAST(SUM(total_item_revenue) AS FLOAT64) AS sales_inr
             FROM `{D}.mart_item_sales` WHERE restaurant_id = @rid
+            GROUP BY food_id, food_name
             ORDER BY units_sold DESC LIMIT 5""", rid=rid)
         st.dataframe(top, hide_index=True)
     with right:

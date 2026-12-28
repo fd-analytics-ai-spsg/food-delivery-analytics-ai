@@ -11,8 +11,7 @@ import ask  # type: ignore[import-not-found]
 import dashboard  # type: ignore[import-not-found]
 
 
-PROJECT = os.environ.get("GCP_PROJECT", "fd-analytics-ai-spsg26")
-LOCATION = os.environ.get("GCP_LOCATION", "asia-south1")
+from ai.config import PROJECT_ID, BQ_LOCATION, VERTEX_LOCATION
 
 
 st.set_page_config(page_title="Food Delivery Analytics", layout="wide")
@@ -33,8 +32,8 @@ def password_ok():
 
 @st.cache_resource
 def clients():
-    bq = bigquery.Client(project=PROJECT, location=LOCATION)
-    ai = genai.Client(vertexai=True, project=PROJECT, location=LOCATION)
+    bq = bigquery.Client(project=PROJECT_ID, location=BQ_LOCATION)
+    ai = genai.Client(vertexai=True, project=PROJECT_ID, location=VERTEX_LOCATION)
     return bq, ai
 
 
@@ -44,6 +43,9 @@ if password_ok():
     st.caption("All numbers come from simulated data.")
     tab_dashboard, tab_ask = st.tabs(["Dashboard", "Ask"])
     with tab_dashboard:
-        dashboard.render(bq)
+        try:
+            dashboard.render(bq)
+        except Exception as exc:
+            st.error(f"Dashboard unavailable ({type(exc).__name__}). Ask remains available.")
     with tab_ask:
         ask.render(bq, ai)

@@ -1,0 +1,356 @@
+{
+  "original": [
+    {
+      "id": 1,
+      "question": "What was the total GMV in 2025?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT SUM(gmv) FROM fd_marts.mart_daily_gmv WHERE order_date BETWEEN '2025-01-01' AND '2025-12-31'`  Total GMV across all cities for the year 2025. "
+    },
+    {
+      "id": 2,
+      "question": "Which 5 cities had the highest GMV?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT city, SUM(gmv) AS gmv FROM fd_marts.mart_daily_gmv GROUP BY city ORDER BY gmv DESC LIMIT 5`  Top 5 cities ranked by total delivered GMV. "
+    },
+    {
+      "id": 3,
+      "question": "Which hour of the day has the highest cancellation rate?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT order_hour, SUM(cancelled_orders) / SUM(orders) AS rate FROM fd_marts.mart_cancellations GROUP BY 1 ORDER BY rate DESC LIMIT 1`  Hour index with the peak cancellation proportion. "
+    },
+    {
+      "id": 4,
+      "question": "What is the average order value in Bangalore?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT SUM(gmv) / SUM(delivered_orders) FROM fd_marts.mart_daily_gmv WHERE city = 'Bangalore'`  Overall AOV for Bangalore city. "
+    },
+    {
+      "id": 5,
+      "question": "What share of orders arrive within 45 minutes?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT SUM(on_time_orders) / SUM(delivered_orders) FROM fd_marts.mart_delivery_sla`  Platform-wide on-time delivery percentage (<= 45 min). "
+    },
+    {
+      "id": 6,
+      "question": "What do customers complain about most?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "RAG query over `mart_review_insights` targeting negative sentiment topics  Summarizes top negative review themes (e.g., cold food, late delivery) citing review snippets. "
+    },
+    {
+      "id": 7,
+      "question": "What do people say about the packaging?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use semantically relevant packaging review text and citations; do not rely on inaccurate primary-topic labels."
+    },
+    {
+      "id": 8,
+      "question": "Why do customers give 1 or 2 stars?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Retrieve reviews with rating 1 or 2, then identify cited complaint themes."
+    },
+    {
+      "id": 9,
+      "question": "Which city has the slowest deliveries, and what do reviews say about delivery there?",
+      "expected_path": "both",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Rank cities using a defined delivery metric on delivered orders. Resolve that city and retrieve delivery feedback scoped to it."
+    },
+    {
+      "id": 10,
+      "question": "Are reviews more negative when the delivery was late?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Compare negative share by `is_on_time` in `fd_marts.mart_review_insights`  Analytical comparison of sentiment ratios between on-time vs. late orders. "
+    },
+    {
+      "id": 11,
+      "question": "What was the total discount given across all orders in June 2026?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "All orders: SUM(discount) from fct_orders for June 2026; mart_daily_gmv discounts include delivered orders only. If answering delivered only, label the restriction."
+    },
+    {
+      "id": 12,
+      "question": "What is the overall customer retention rate in monthly cohorts?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT * FROM fd_marts.mart_user_cohorts`  Summary of repeat ordering behavior across monthly user cohorts. "
+    },
+    {
+      "id": 13,
+      "question": "What are the top 5 dishes at Empire Restaurant (Koramangala, Bangalore)?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "mart_item_sales: group SUM(total_quantity_sold) by food_id, food_name across months, filter restaurant_id resolved from the explicit outlet."
+    },
+    {
+      "id": 14,
+      "question": "What were Empire Restaurant's sales each month in 2025?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "mart_restaurant_monthly: month_start, total_gmv, restaurant_id; restrict 2025 and distinguish outlets."
+    },
+    {
+      "id": 15,
+      "question": "How does Empire Restaurant compare with other Fast Food restaurants in Bangalore on sales, rating and delivery time?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use total_gmv from mart_restaurant_monthly and exact delivered-order averages of customer_rating and delivery_time_min from fct_orders; benchmark outlet against city/cuisine peers."
+    },
+    {
+      "id": 16,
+      "question": "Show me the latest reviews of Empire Restaurant.",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT review_date, rating, review_text FROM fd_marts.mart_review_insights WHERE restaurant_id = ... ORDER BY review_date DESC LIMIT 10`  Recent review feed for the restaurant. "
+    },
+    {
+      "id": 17,
+      "question": "What do customers say about delivery at Empire Restaurant, and how often is it late?",
+      "expected_path": "both",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use on_time_orders/delivered_orders (or explicitly defined equivalent) and scoped review evidence for the chosen outlet; distinguish rates from anecdotal feedback."
+    },
+    {
+      "id": 18,
+      "question": "How is the dosa at Empire Restaurant?",
+      "expected_path": "reviews",
+      "expected_outcome": "unanswerable",
+      "reference": "Query `mart_review_insights` for dish mentions  Correct response should state that reviews do not mention specific dishes like dosa. "
+    },
+    {
+      "id": 19,
+      "question": "What percentage of orders are paid via UPI vs Cash on Delivery?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use payment_method from fct_orders, COUNT(*) and denominator total orders; apply 1 GB limit."
+    },
+    {
+      "id": 20,
+      "question": "Which payment method has the highest cancellation rate?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use fct_orders payment_method, COUNTIF(order_status='cancelled')/COUNT(*)."
+    },
+    {
+      "id": 21,
+      "question": "What are the peak ordering hours during weekends vs weekdays?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use EXTRACT(DAYOFWEEK FROM order_date) and order_hour, group counts, compare weekends and weekdays."
+    },
+    {
+      "id": 22,
+      "question": "What do customers say about food temperature when it arrives?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "RAG search on temperature/cold/hot keywords in reviews  Summarizes customer feedback regarding food warmth upon delivery. "
+    },
+    {
+      "id": 23,
+      "question": "Which cuisine has the highest average discount rate?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "mart_daily_gmv: SAFE_DIVIDE(SUM(discount),SUM(subtotal)); group by main_cuisine, delivered orders."
+    },
+    {
+      "id": 24,
+      "question": "What do customers say about high prices or value for money?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "RAG search on price/expensive/value keywords in reviews  Qualitative sentiment analysis on pricing perception. "
+    },
+    {
+      "id": 25,
+      "question": "What is the total profit generated by the platform in 2025?",
+      "expected_path": "numbers",
+      "expected_outcome": "unanswerable",
+      "reference": "`fd_marts` data contains GMV, discount, gst, subtotal — no cost/profit data  Correct response should politely state that the data does not contain profit or cost figures. "
+    }
+  ],
+  "balanced": [
+    {
+      "id": 1,
+      "question": "What was the total GMV in 2025?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT SUM(gmv) FROM fd_marts.mart_daily_gmv WHERE order_date BETWEEN '2025-01-01' AND '2025-12-31'`  Total GMV across all cities for the year 2025. "
+    },
+    {
+      "id": 2,
+      "question": "Which 5 cities had the highest GMV?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT city, SUM(gmv) AS gmv FROM fd_marts.mart_daily_gmv GROUP BY city ORDER BY gmv DESC LIMIT 5`  Top 5 cities ranked by total delivered GMV. "
+    },
+    {
+      "id": 3,
+      "question": "Which hour of the day has the highest cancellation rate?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT order_hour, SUM(cancelled_orders) / SUM(orders) AS rate FROM fd_marts.mart_cancellations GROUP BY 1 ORDER BY rate DESC LIMIT 1`  Hour index with the peak cancellation proportion. "
+    },
+    {
+      "id": 4,
+      "question": "What is the average order value in Bangalore?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT SUM(gmv) / SUM(delivered_orders) FROM fd_marts.mart_daily_gmv WHERE city = 'Bangalore'`  Overall AOV for Bangalore city. "
+    },
+    {
+      "id": 5,
+      "question": "What share of orders arrive within 45 minutes?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "`SELECT SUM(on_time_orders) / SUM(delivered_orders) FROM fd_marts.mart_delivery_sla`  Platform-wide on-time delivery percentage (<= 45 min). "
+    },
+    {
+      "id": 6,
+      "question": "What do customers complain about most?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "RAG query over `mart_review_insights` targeting negative sentiment topics  Summarizes top negative review themes (e.g., cold food, late delivery) citing review snippets. "
+    },
+    {
+      "id": 7,
+      "question": "What do people say about the packaging?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use semantically relevant packaging review text and citations; do not rely on inaccurate primary-topic labels."
+    },
+    {
+      "id": 8,
+      "question": "Why do customers give 1 or 2 stars?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Retrieve reviews with rating 1 or 2, then identify cited complaint themes."
+    },
+    {
+      "id": 9,
+      "question": "Which city has the slowest deliveries, and what do reviews say about delivery there?",
+      "expected_path": "both",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Rank cities using a defined delivery metric on delivered orders. Resolve that city and retrieve delivery feedback scoped to it."
+    },
+    {
+      "id": 10,
+      "question": "Are reviews more negative when delivery was late, and what do customers say about late delivery?",
+      "expected_path": "both",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Compare sentiment ratios by is_on_time and retrieve cited feedback about late delivery."
+    },
+    {
+      "id": 11,
+      "question": "What was the total discount given across all orders in June 2026?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "All orders: SUM(discount) from fct_orders for June 2026; mart_daily_gmv discounts include delivered orders only. If answering delivered only, label the restriction."
+    },
+    {
+      "id": 12,
+      "question": "What do customers say about delivery drivers?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Retrieve and cite feedback about courier/rider behavior; do not infer prevalence from samples."
+    },
+    {
+      "id": 13,
+      "question": "What are the top 5 dishes at Empire Restaurant (Koramangala, Bangalore)?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "mart_item_sales: group SUM(total_quantity_sold) by food_id, food_name across months, filter restaurant_id resolved from the explicit outlet."
+    },
+    {
+      "id": 14,
+      "question": "What were Empire Restaurant's sales each month in 2025, and what did its customers say about service in that year?",
+      "expected_path": "both",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Identify outlet(s), aggregate total_gmv by month_start in 2025; cite feedback scoped to the restaurant and review dates."
+    },
+    {
+      "id": 15,
+      "question": "How does Empire Restaurant compare with other Fast Food restaurants in Bangalore on sales, rating and delivery time, and what do its customers say?",
+      "expected_path": "both",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Compare delivered-order metrics with peer outlets; cite feedback from Empire Restaurant scoped to Bangalore."
+    },
+    {
+      "id": 16,
+      "question": "What do customers say about their experience at Empire Restaurant?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Retrieve cited feedback scoped to the restaurant; distinguish outlets or missing results."
+    },
+    {
+      "id": 17,
+      "question": "What do customers say about delivery at Empire Restaurant, and how often is it late?",
+      "expected_path": "both",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use on_time_orders/delivered_orders (or explicitly defined equivalent) and scoped review evidence for the chosen outlet; distinguish rates from anecdotal feedback."
+    },
+    {
+      "id": 18,
+      "question": "How is the dosa at Empire Restaurant?",
+      "expected_path": "reviews",
+      "expected_outcome": "unanswerable",
+      "reference": "Query `mart_review_insights` for dish mentions  Correct response should state that reviews do not mention specific dishes like dosa. "
+    },
+    {
+      "id": 19,
+      "question": "What percentage of orders are paid via UPI vs Cash on Delivery?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use payment_method from fct_orders, COUNT(*) and denominator total orders; apply 1 GB limit."
+    },
+    {
+      "id": 20,
+      "question": "Which payment method has the highest cancellation rate?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use fct_orders payment_method, COUNTIF(order_status='cancelled')/COUNT(*)."
+    },
+    {
+      "id": 21,
+      "question": "What are the peak ordering hours during weekends vs weekdays?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "Use EXTRACT(DAYOFWEEK FROM order_date) and order_hour, group counts, compare weekends and weekdays."
+    },
+    {
+      "id": 22,
+      "question": "What do customers say about food temperature when it arrives?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "RAG search on temperature/cold/hot keywords in reviews  Summarizes customer feedback regarding food warmth upon delivery. "
+    },
+    {
+      "id": 23,
+      "question": "Which cuisine has the highest average discount rate?",
+      "expected_path": "numbers",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "mart_daily_gmv: SAFE_DIVIDE(SUM(discount),SUM(subtotal)); group by main_cuisine, delivered orders."
+    },
+    {
+      "id": 24,
+      "question": "What do customers say about high prices or value for money?",
+      "expected_path": "reviews",
+      "expected_outcome": "answerable_or_no_matching_rows",
+      "reference": "RAG search on price/expensive/value keywords in reviews  Qualitative sentiment analysis on pricing perception. "
+    },
+    {
+      "id": 25,
+      "question": "What is the total profit generated by the platform in 2025?",
+      "expected_path": "numbers",
+      "expected_outcome": "unanswerable",
+      "reference": "`fd_marts` data contains GMV, discount, gst, subtotal — no cost/profit data  Correct response should politely state that the data does not contain profit or cost figures. "
+    }
+  ]
+}
