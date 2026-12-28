@@ -5,7 +5,7 @@ from datetime import date
 from pydantic import BaseModel, Field
 
 from .config import (PROJECT_ID, BQ_LOCATION, VERTEX_LOCATION, GEMINI_MODEL,
-    EMBEDDING_MODEL, EMBEDDING_DIMENSION, MAX_BYTES_BILLED)
+    EMBEDDING_MODEL, EMBEDDING_DIMENSION, MAX_BYTES_BILLED, EMBEDDING_LOCATION)
 
 TOP_K = 8
 
@@ -137,7 +137,11 @@ LIMIT {TOP_K}
 def retrieve(question, scope, bq, ai):
     from google.cloud import bigquery
     from google.genai import types
-    response = ai.models.embed_content(
+    from google import genai
+    embed_ai = ai
+    if isinstance(ai, getattr(genai, "Client", ())):
+        embed_ai = genai.Client(vertexai=True, project=PROJECT_ID, location=EMBEDDING_LOCATION)
+    response = embed_ai.models.embed_content(
         model=EMBEDDING_MODEL, contents=question,
         config=types.EmbedContentConfig(
             task_type="RETRIEVAL_QUERY", output_dimensionality=EMBEDDING_DIMENSION))
