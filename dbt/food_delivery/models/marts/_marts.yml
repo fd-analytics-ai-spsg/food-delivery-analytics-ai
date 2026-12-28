@@ -11,6 +11,7 @@ models:
     columns:
       - name: order_id
         description: "Unique order ID"
+        data_tests: [unique, not_null]
       - name: order_datetime
         description: "When the order was placed, India time"
       - name: order_date
@@ -19,8 +20,22 @@ models:
         description: "Hour of day the order was placed, 0 to 23, India time"
       - name: user_id
         description: "Customer ID. Joins dim_users.user_id"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_users')
+                field: user_id
+              config:
+                severity: warn
       - name: restaurant_id
         description: "Restaurant ID. Joins dim_restaurants.restaurant_id"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_restaurants')
+                field: restaurant_id
+              config:
+                severity: warn
       - name: area
         description: "Area within the city, e.g. Ameerpet. Empty when the address has no area"
       - name: city
@@ -47,6 +62,10 @@ models:
         description: "One of: UPI, Card, Wallet, COD (cash on delivery), NetBanking"
       - name: order_status
         description: "One of: delivered, cancelled, refunded (lowercase)"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['delivered', 'cancelled', 'refunded']
       - name: is_delivered
         description: "TRUE when order_status = 'delivered'. Use it for GMV, average order value and delivery metrics"
       - name: customer_rating
@@ -61,6 +80,7 @@ models:
     columns:
       - name: user_id
         description: "Customer ID"
+        data_tests: [unique, not_null]
       - name: age
         description: "Age in years (18 to 33 in this data)"
       - name: age_group
@@ -83,6 +103,7 @@ models:
     columns:
       - name: restaurant_id
         description: "Restaurant ID"
+        data_tests: [unique, not_null]
       - name: restaurant_name
         description: "Restaurant name. Chains have many outlets with the same name. Empty for 86 restaurants"
       - name: area
@@ -105,6 +126,7 @@ models:
     columns:
       - name: menu_item_id
         description: "Unique ID: restaurant_id and food_id joined by a dash"
+        data_tests: [unique, not_null]
       - name: restaurant_id
         description: "Restaurant ID. Joins dim_restaurants.restaurant_id"
       - name: food_id
@@ -123,6 +145,7 @@ models:
     columns:
       - name: date_day
         description: "The date"
+        data_tests: [unique, not_null]
       - name: year
         description: "Year, e.g. 2025"
       - name: month
@@ -211,3 +234,22 @@ models:
         description: "Number of customers in the cohort"
       - name: retention_rate
         description: "active_users / cohort_users. Month 0 is always 1 (100%)"
+
+  - name: mart_restaurant_monthly
+    description: "Orders and sales per restaurant per month (counts and sums only). Names repeat across outlets: show area and city."
+    columns:
+      - name: restaurant_id
+        description: "Restaurant ID"
+        data_tests: [not_null]
+      - name: gmv
+        description: "Sum of sales_amount for delivered orders (INR). AOV = SUM(gmv) / SUM(delivered_orders)."
+
+  - name: mart_item_sales
+    description: "Units and sales per restaurant and dish, delivered orders only, whole period. item_sales is before order discounts."
+    columns:
+      - name: restaurant_id
+        description: "Restaurant ID"
+        data_tests: [not_null]
+      - name: food_id
+        description: "Dish ID"
+        data_tests: [not_null]
