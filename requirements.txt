@@ -5,3 +5,5 @@ dbt-bigquery
 pandas
 numpy
 db-dtypes
+google-cloud-bigquery
+openpyxl
