@@ -2,7 +2,7 @@
 
 End-to-end data warehouse, dbt transformation pipeline, Vertex AI (Gemini + embeddings + scikit-learn NLP), and Streamlit analytics web app built on Google Cloud (`asia-south1`) for the TalentSprint Work-Study Program Capstone.
 
-- **Live Website:** `https://https://fd-web-530666705526.asia-south1.run.app/` *(password-protected via Secret Manager; get your exact URL with `gcloud run services describe fd-web --region=asia-south1 --format="value(status.url)"`)*
+- **Live Website:** https://fd-web-530666705526.asia-south1.run.app/ *(password-protected via Secret Manager; get your exact URL with `gcloud run services describe fd-web --region=asia-south1 --format="value(status.url)"`)*
 
 > [!NOTE]
 > **Simulated Data Notice:** All order transactions (10M orders), customer profiles (100K users), and customer reviews (300K reviews across 294 distinct texts) are **simulated data**. Restaurant and menu listings are sourced from static Swiggy catalog data.
@@ -67,6 +67,32 @@ End-to-end data warehouse, dbt transformation pipeline, Vertex AI (Gemini + embe
 | `fd_ai` | AI & ML | `review_tags`, `review_embeddings`, `nlp_predictions`, `hand_labels` | Gemini tags, 768-dim embeddings, TF-IDF + LR predictions, 294 hand labels |
 
 ---
+
+## Results
+
+### RQ1: Gemini vs. our NLP model (sentiment, 294 hand-labelled review texts)
+| Measure | Gemini (gemini-3.8-flash) | TF-IDF + logistic regression |
+|---|---|---|
+| Accuracy | 99.7% (293 of 294) | 99.0% (291 of 294) |
+| Macro-F1 | 99.8% | 88.4% |
+| Neutral texts right (of 4) | 4 | 2 |
+| Speed | 12 calls for the 294 texts | 41,977 reviews per second |
+
+The gap is the 4 neutral texts. Gemini's topic tags matched ours on only 43.5% of texts, because most reviews mention two topics but each review gets one.
+
+### RQ2: the Ask assistant (25 test questions, 6 safety tests)
+- Right source (numbers, reviews or both): 25 of 25
+- Correct answers: 13 of 25 (52%)
+- Unsafe requests blocked: 6 of 6
+
+### RQ3: do late deliveries get worse reviews?
+Late deliveries got 20.3% negative reviews vs. 20.0% for on-time ones: no real difference, because the simulated reviews were generated separately from the orders.
+
+### Key numbers (Jan 2024 – Jun 2026, simulated data)
+GMV ₹4,418,169,887 (about ₹441.8 crore) from 9,150,122 delivered orders · average order value ₹482.85 · discount rate 8.76% · cancellation rate 6.0% · 90.6% delivered within 45 minutes (median 31 minutes)
+
+### dbt lineage
+![dbt lineage graph](docs/dbt_lineage.png)
 
 ## Repository Structure
 
