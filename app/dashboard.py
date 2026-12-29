@@ -247,7 +247,7 @@ def render(bq):
                 FROM `{D}.mart_review_insights`
                 WHERE is_tagged
                   AND review_date BETWEEN @start AND @end
-                  AND (IFNULL(ARRAY_LENGTH(@cities, 0)) = 0 OR city IN UNNEST(@cities))
+                  AND (IFNULL(ARRAY_LENGTH(@cities), 0) = 0 OR city IN UNNEST(@cities))
                 GROUP BY topic, sentiment""", **f)
             if len(mood):
                 st.bar_chart(mood.pivot(index="topic", columns="sentiment",
