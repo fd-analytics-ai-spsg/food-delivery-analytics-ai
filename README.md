@@ -165,6 +165,7 @@ All project documentation is stored in [`docs/`](docs/):
 - **[High Level Implementation Plan](docs/High%20Level%20Implementation%20Plan.pdf)** & **[Project Proposal](docs/Food%20Delivery%20Analytics%20&%20AI%20Platform%20-%20Proposal.pdf)**
 - **[Dataset Guide](docs/Food%20Delivery%20Dataset%20Guide.pdf)**, **[Data Dictionary](docs/data_dictionary.md)**, **[Column Names](docs/column_names.md)**, & **[Metric Definitions](docs/metric_definitions.md)**
 - **[Review Classification](docs/REVIEW_CLASSIFICATION.md)**, **[Review Evaluation Results](docs/REVIEW_EVALUATION_RESULTS.md)**, & **[Ask Phase 2](docs/ASK_PHASE_2.md)**
+- **[Model Comparison](docs/MODEL_COMPARISON.md)**: our NLP model vs. Gemini on the 294 hand labels
 - **[dbt Test Results](docs/dbt_test_results.txt)** & **[25 Test Questions Evaluation Suite](docs/ask_evaluation_suite.json)**
 
 ---
